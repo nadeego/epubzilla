@@ -2,6 +2,7 @@
 '''
 Created on Jan 15, 2013
 
+
 @author: odeegan
 '''
 
@@ -28,7 +29,6 @@ class Epub(object):
         self.package = Package()
         self.metadata = MetaData()
         self.manifest = Manifest()
-        self.spine = Spine()
         self.guide = Guide()
         self.chapters = []
         self.images = []
@@ -36,11 +36,36 @@ class Epub(object):
    
     @property
     def title(self):
+        """Returns the EPUBS title"""
         return self.metadata.get('title')
+   
+    @property
+    def author(self):
+        """Returns the value of the 'file-as' attribute of the first creator
+        listed in the manifest file. If the attribute is not present, it returns
+        the text value enclosed by the creator tag instead"""
+        
+        for item in self.metadata.list:
+            if item.tag.localname == "creator":
+                if  'file-as' in item.attributes:
+                    return item.attributes['file-as']
+                else:
+                    return item.text
+   
+    @property
+    def cover(self):
+        """Returns the cover image as a ManifestElement"""
+        
+        for item in self.metadata.list:
+            if item.tag.localname == "meta" and item.attributes['name'] == "cover":
+                return self.manifest.getElementById(item.attributes['content'])
+        raise Exception("Could not find a cover image in the metadata.")
+
    
         
     @staticmethod
     def fromFile(epub_file):
+        
         """Creates an instance of Epub from an epub file
            Accepts epub_file as the fullpath to file or a file object 
         """
@@ -69,7 +94,12 @@ class Epub(object):
         fullpath = container_xml_tree.xpath('n:rootfiles/n:rootfile/@full-path',
                                              namespaces=XML_NAMESPACES)[0]
 
-
+        # Each major XML element in the content.opf file is mapped to its own class.
+        # This dict maps those classes to the XPaths that point to the corresponding XML
+        # element.
+        # 
+        # for example: the XPath "opf:package" points to the '<package>' XML element
+        #              which is mapped to the Package class
         element_map = [ {'name': 'package', 
                          'class': Package,
                          'element': '/opf:package'},
@@ -77,7 +107,7 @@ class Epub(object):
                          'class': MetaData,
                          'element': '/opf:package/opf:metadata',
                          'sub_class': Element,
-                         'sub_element': 'dc:*|meta'},
+                         'sub_element': "./*"},
                         {'name': 'manifest',
                          'class': Manifest,
                          'element': '/opf:package/opf:manifest',
@@ -92,12 +122,22 @@ class Epub(object):
                          'class': Guide,
                          'element': '/opf:package/opf:guide',
                          'sub_class': Element,
-                         'sub_element': 'opf:reference'}]
+                         'sub_element': 'opf:reference',
+                         'optional': True}]
    
 
         tree = etree.fromstring(archive.read(fullpath))
+        
         for i in element_map:
-            xpath_element = tree.xpath(i['element'], namespaces=XML_NAMESPACES)[0]
+            try:
+                xpath_element = tree.xpath(i['element'], namespaces=XML_NAMESPACES)[0]
+            except IndexError as e:
+            # If the element is marked as optional, just keep going if we don't find it.
+                if i['optional']:
+                    continue
+                else:
+                    print e
+            
             class_attr = i['class']()
             class_attr.as_xhtml = etree.tostring(xpath_element)
             # Step through the attrib dict and replace each key with its localname version
@@ -111,6 +151,7 @@ class Epub(object):
             
             if 'sub_element' in i:
                 xpath_element_items = xpath_element.xpath(i['sub_element'], namespaces=XML_NAMESPACES)
+
                 for k in xpath_element_items:
                     class_attr_item = i['sub_class']()
                     class_attr_item.as_xhtml = etree.tostring(k)
@@ -122,50 +163,38 @@ class Epub(object):
 
                     # if we just created a ManifestElement, we need to additionally
                     # pass it a reference to the epub archive and the dirname
-                    # contained in the fullpath in order for it to access the files
+                    # contained in the fullpath in order for it to access the file
                     # it points to
 
                     if type(class_attr_item) == ManifestElement:
+                        # fullpath is the path to the content.opf file.
+                        # This should also be the path to the manifest item files.
                         class_attr_item.basedir = os.path.dirname(fullpath)
                         class_attr_item.archive = archive
 
+            # Assigns the class we just created as an attribute of the Epub object.
+            # The attr name is taken from the 'name' value in the element_map above.
             setattr(self, i['name'], class_attr)
 
 
-        # read in the items from the manifest      
-        self.chapters=[]
-        self.images=[]
-        self.css=[]
-        
+        # read in the items from the manifest             
         for element in self.manifest.list:
             if element.isDocument():
-                pass
-                # locate the id
-                # if the id is in the spine
-                # save the text and it's position number
-            
+                pass           
             if element.isImage():
-                pass
+                self.images.append(element)
             if element.isCSS():
-                pass
+                self.css.append(element)
             if element.isTOC():
                 pass
     
+        # create an array called chapters that references elements
+        # listed in the spine
         
-        
-              
-        #for itemref in self.spine.list:
-        #    element = self.manifest.getElementById(itemref.attributes['idref'])
-        #    # read in the chapter text
-        #    xhtml = archive.read(os.path.dirname(fullpath_to_content_opf) 
-        #                       + "/" 
-        #                       + element.attributes['href'])
-            # strip all tags from the xhtml
-        #    tree = etree.fromstring(xhtml)            
-        #    self.chapters.append({'xhtml': xhtml,
-        #                          'stripped': tree.xpath("string()")}) 
-        
-        
+        for itemref in self.spine.list:
+            self.chapters.append(self.manifest.getElementById(itemref.attributes['idref']))
+            
+                   
         return self    
 
 
@@ -175,9 +204,20 @@ class Element(object):
     def __init__(self):
         self.as_xhtml = ""
         self.tag = Tag()
-        self.text = ""
+        self._text = ""
         self.attributes = {}
-           
+    
+    @property
+    def text(self):
+        return self._text
+    
+    @text.setter
+    def text(self, value):
+        if value == None:
+            self._text = ""
+        else:
+            self._text = value
+
 
 class ManifestElement(Element):
     """A class representing the 'item' XHTML element in an epub manifest.
@@ -211,11 +251,7 @@ class ManifestElement(Element):
 
     def isCSS(self):
         return 0 in [x.find('text/css') for x in self.attributes.values()]
-
-    #def __fileStringToImage(self, file_str):
-    #    buf = StringIO.StringIO(file_str)
-    #    return Image.open(buf)
-        
+       
     def get_file(self):   
         """
         @return: the file referenced in the manifest as an str
@@ -225,7 +261,14 @@ class ManifestElement(Element):
                                  + "/"
                                  + self.attributes['href'])
 
-
+    def get_file_stripped(self):
+        if self.isDocument():
+            # strip all tags from the xhtml
+            xhtml = self.get_file()
+            tree = etree.fromstring(xhtml)            
+            return tree.xpath("string()")
+        else:
+            raise Exception("Element is not an XHTML document")
 
 
     

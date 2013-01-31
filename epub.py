@@ -58,8 +58,12 @@ class Epub(object):
         
         for item in self.metadata.list:
             if item.tag.localname == "meta" and item.attributes['name'] == "cover":
+                print "found cover"
                 return self.manifest.getElementById(item.attributes['content'])
-        raise Exception("Could not find a cover image in the metadata.")
+#        for item in self.spine
+        
+        raise Exception("Could not find a cover image in the metadata for %s."
+                        %self.title)
 
    
         

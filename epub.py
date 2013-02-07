@@ -30,7 +30,7 @@ class Epub(object):
         self.metadata = MetaData()
         self.manifest = Manifest()
         self.guide = Guide()
-        self.chapters = []
+        self.parts = []
         self.images = []
         self.css = []
    
@@ -60,10 +60,8 @@ class Epub(object):
             if item.tag.localname == "meta" and item.attributes['name'] == "cover":
                 print "found cover"
                 return self.manifest.getElementById(item.attributes['content'])
-#        for item in self.spine
         
-        raise Exception("Could not find a cover image in the metadata for %s."
-                        %self.title)
+        return None
 
    
         
@@ -192,13 +190,12 @@ class Epub(object):
             if element.isTOC():
                 pass
     
-        # create an array called chapters that references elements
+        # create an array called parts that references elements
         # listed in the spine
         
         for itemref in self.spine.list:
-            self.chapters.append(self.manifest.getElementById(itemref.attributes['idref']))
-            
-                   
+            self.parts.append(self.manifest.getElementById(itemref.attributes['idref']))
+                              
         return self    
 
 

@@ -1,4 +1,4 @@
-EpubTools is a python library for reading EPUB files.
+Epubzilla is a python library for reading EPUB files.
 
 Copyright (C) 2013  Nicholas O'Deegan
 

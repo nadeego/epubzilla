@@ -1,13 +1,13 @@
-EPUB Tools Documentation
+Epubzilla  Documentation
 ========================
 
-.. image:: bookbird.png
+.. image:: epubzilla.png
    :align: right
    :alt: "Reading maketh a full man; conference a ready man; and writing an exact man."
    :scale: 80%
 
 
-`EPUB Tools <http://odeegan.com/epubtools>`_ is a Python library for extracting data from 
+`Epubzilla <http://odeegan.com/epubzilla>`_ is a Python library for extracting data from 
 EPUB documents.
 
 Currently, the only version supported is EPUB 2.0.1. There are grand plans
@@ -26,7 +26,7 @@ to support EPUB 3.0 in the near future.
 
 Getting Help
 ----------------
-If you have questions about EPUB Tools, send an email to 
+If you have questions about Epubzilla, send an email to 
 odeegan @ gmail . com
 
 Requirements
@@ -37,7 +37,7 @@ Requirements
 
 QuickStart
 ==========
->>> from epubtools import Epub
+>>> from epubzilla.epubzilla import Epub
 >>> epub = Epub.from_file('Manly-DeathValley-images.epub')
 >>> epub.author
 'Manly, William Lewis'
@@ -114,7 +114,7 @@ If you're planning to do any real work with EPUBs, I suggest starting
 your journey down the wiki rabbit hole `here <http://en.wikipedia.org/wiki/EPUB>`_.
 
 The bulk of an EPUBs descriptive data is contained in the content.opf file. Its 
-contents are made browsable in the epubtools library via its four main elements:
+contents are made browsable in the epubzilla library via its four main elements:
 **metadata**, **manifest**, **spine**, **guide**
 
 These elements are all child elements of the package element
@@ -467,7 +467,7 @@ coming soon...
 Download
 ========
 
-git@bitbucket.org:odeegan/epubtools.git
+git@bitbucket.org:odeegan/epubzilla.git
 
 
 

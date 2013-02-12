@@ -1,10 +1,12 @@
 #!/usr/bin/python
-'''
-Created on Jan 15, 2013
 
+"""epubzilla.py: a python library for extracting data from EPUB files
 
-@author: odeegan
-'''
+__author__: "Nicholas O'Deegan"
+__license__: "GPLv3"
+__version__: "0.1.1"
+__email__: "odeegan@gmail.com"
+"""
 
 
 from lxml import etree
@@ -91,9 +93,8 @@ class Epub(object):
 
         try:
             archive = zipfile.ZipFile(epub_file)
-        except Exception as e:
+        except Exception:
             print 'Could not open zipfile "%s" \n' %self.filename
-            print e
 
         # parse container.xml for full path to content.opf file
         container_xml = archive.read(PATH_TO_CONTAINER_XML)
@@ -177,8 +178,23 @@ class Epub(object):
                         sub_element_class.basedir = os.path.dirname(fullpath)
                         sub_element_class.archive = archive
                         
-            # Assigns the class we just created as an attribute of the Epub object.
+
+
+            # Assigns the class we just created as an attribute of the Package object.
             # The attr name is taken from the 'name' value in the element_map above.
+            # This allows us to access the element like so:
+            #
+            #    epub.package.<element>
+            if not element['name'] == 'package':
+                setattr(self.package, element['name'], element_class)
+           
+            
+            # Assigns the class we just created as an attribute of the Epub object.
+            # The attr name is taken from the 'name' value in the element_map above. 
+            # This provides a shortcut, so in addition to the above we can access
+            # the element like so:
+            #
+            #     epub.<element>
             setattr(self, element['name'], element_class)
 
             # If we just created the spine element, we need to pass it
@@ -200,8 +216,7 @@ class Epub(object):
                 pass
     
         # create an array called parts that references elements
-        # listed in the spine
-        
+        # listed in the spine      
         for itemref in self.spine.list:
             self.parts.append(self.manifest.getElementById(itemref.tag.attributes['idref']))
 

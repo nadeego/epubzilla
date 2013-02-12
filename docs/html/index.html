@@ -56,6 +56,7 @@ to support EPUB 3.0 in the near future.</p>
 <p>The source is available on <a class="reference external" href="https://bitbucket.org/odeegan/epubzilla">bitbucket</a></p>
 <p>Clone the repository: <a class="reference external" href="https://bitbucket.org/odeegan/epubzilla.git">https://bitbucket.org/odeegan/epubzilla.git</a></p>
 <p>Install using pip: <strong>pip install epubzilla</strong></p>
+<p>Upgrade to the newest version: pip install -U epubzilla</p>
 </div>
 <div class="section" id="getting-help">
 <h2>Getting Help<a class="headerlink" href="#getting-help" title="Permalink to this headline">¶</a></h2>
@@ -82,34 +83,134 @@ odeegan &#64; gmail . com</p>
 <span class="go">&quot;Death Valley in &#39;49&quot;</span>
 </pre></div>
 </div>
-<p>Here are a few examples of how to navigate the data:</p>
-<div class="highlight-python"><div class="highlight"><pre><span class="n">epub</span><span class="o">.</span><span class="n">metadata</span><span class="p">[</span><span class="mi">3</span><span class="p">]</span><span class="o">.</span><span class="n">tag</span><span class="o">.</span><span class="n">localname</span>
-<span class="c"># title</span>
-
-<span class="n">epub</span><span class="o">.</span><span class="n">metadata</span><span class="p">[</span><span class="mi">3</span><span class="p">]</span><span class="o">.</span><span class="n">tag</span><span class="o">.</span><span class="n">namespace</span>
-<span class="c"># http://purl.org/dc/elements/1.1/</span>
-
-<span class="n">epub</span><span class="o">.</span><span class="n">metadata</span><span class="p">[</span><span class="mi">3</span><span class="p">]</span><span class="o">.</span><span class="n">tag</span><span class="o">.</span><span class="n">text</span>
-<span class="c"># Death Valley in &#39;49</span>
-
-<span class="n">epub</span><span class="o">.</span><span class="n">metadata</span><span class="p">[</span><span class="mi">3</span><span class="p">]</span><span class="o">.</span><span class="n">as_xhtml</span>
-<span class="c"># &lt;dc:title xmlns:dc=&quot;http://purl.org/dc/elements/1.1/&quot; xmlns:opf=&quot;http://www.idpf.org/2007/opf&quot; xmlns:dcterms=&quot;http://purl.org/dc/terms/&quot; xmlns:xsi=&quot;http://www.w3.org/2001/XMLSchema-instance&quot; xmlns=&quot;http://www.idpf.org/2007/opf&quot;&gt;Death Valley in &#39;49&lt;/dc:title&gt;</span>
-
-<span class="n">epub</span><span class="o">.</span><span class="n">manifest</span><span class="p">[</span><span class="mi">2</span><span class="p">]</span><span class="o">.</span><span class="n">tag</span><span class="o">.</span><span class="n">attributes</span>
-<span class="c"># {u&#39;href&#39;: &#39;www.gutenberg.org@files@12236@12236-h@ch_03.png&#39;, u&#39;id&#39;: &#39;item3&#39;, u&#39;media-type&#39;: &#39;image/png&#39;}</span>
+</div>
+<div class="section" id="navigating-the-data-structure">
+<h1>Navigating the Data Structure<a class="headerlink" href="#navigating-the-data-structure" title="Permalink to this headline">¶</a></h1>
+<p>An EPUB file is a zip file that contains a book&#8217;s resources. And the
+EPUB standard uses XML, XHTML and CSS to both describe the book and format
+its content. That&#8217;s a gross simplification, but it suffices for a general understanding.</p>
+<p>If you&#8217;re planning to do any real work with EPUBs, I suggest starting
+your journey down the wiki rabbit hole <a class="reference external" href="http://en.wikipedia.org/wiki/EPUB">here</a>.</p>
+<p>Here&#8217;s the file layout of an unzipped EPUB from the
+Gutenberg project (<a class="reference external" href="http://www.gutenberg.org/ebooks/12236">Manly-DeathValley-images.epub</a>)</p>
+<div class="highlight-python"><pre>.
+├── 12236
+│   ├── 0.css
+│   ├── 1.css
+│   ├── content.opf
+│   ├── cover.jpg
+│   ├── pgepub.css
+│   ├── toc.ncx
+│   ├── www.gutenberg.org@files@12236@12236-h@12236-h-0.htm
+│   ├── www.gutenberg.org@files@12236@12236-h@12236-h-1.htm
+│   ├── www.gutenberg.org@files@12236@12236-h@12236-h-2.htm
+│   ├── www.gutenberg.org@files@12236@12236-h@12236-h-3.htm
+│   ├── www.gutenberg.org@files@12236@12236-h@12236-h-4.htm
+│   ├── www.gutenberg.org@files@12236@12236-h@ch_01.png
+│   ├── www.gutenberg.org@files@12236@12236-h@ch_03.png
+│   ├── www.gutenberg.org@files@12236@12236-h@ch_04.png
+│   ├── www.gutenberg.org@files@12236@12236-h@ch_05.png
+│   ├── www.gutenberg.org@files@12236@12236-h@ch_06.png
+│   ├── www.gutenberg.org@files@12236@12236-h@ch_07.png
+│   ├── www.gutenberg.org@files@12236@12236-h@ch_08.png
+│   ├── www.gutenberg.org@files@12236@12236-h@ch_10.png
+│   ├── www.gutenberg.org@files@12236@12236-h@ch_11.png
+│   ├── www.gutenberg.org@files@12236@12236-h@ch_12.png
+│   ├── www.gutenberg.org@files@12236@12236-h@ch_14.png
+│   ├── www.gutenberg.org@files@12236@12236-h@ch_16.png
+│   ├── www.gutenberg.org@files@12236@12236-h@ch_17.png
+│   ├── www.gutenberg.org@files@12236@12236-h@frisky_oxen.png
+│   ├── www.gutenberg.org@files@12236@12236-h@frontispiece.png
+│   ├── www.gutenberg.org@files@12236@12236-h@leaving_dv.png
+│   └── www.gutenberg.org@files@12236@12236-h@pulling_oxen.png
+├── META-INF
+│   └── container.xml
+└── mimetype</pre>
+</div>
+<p>The bulk of an EPUBs descriptive data is contained in the <strong>content.opf</strong> file (an XML file).
+Its contents are made browsable in the epubzilla library via its four main elements:
+<strong>metadata</strong>, <strong>manifest</strong>, <strong>spine</strong>, <strong>guide</strong></p>
+<p>To help you visualize its contents, here&#8217;s a simplified view of the file layout:</p>
+<div class="highlight-python"><pre>&lt;package&gt;
+  &lt;metadata&gt;
+    &lt;title&gt;&lt;/title&gt;
+    &lt;creator&gt;&lt;/creator&gt;
+    ...
+  &lt;/metadata&gt;
+  &lt;manifest&gt;
+    &lt;item&gt;&lt;item&gt;
+    ...
+  &lt;/manifest&gt;
+  &lt;spine&gt;
+    &lt;itemref&gt;&lt;itemref/&gt;
+    ...
+  &lt;/spine&gt;
+  &lt;guide&gt;
+    &lt;reference&gt;&lt;/reference&gt;
+        ...
+  &lt;/guide&gt;
+&lt;/package</pre>
+</div>
+<p>To access the &lt;title&gt; element, you would do the following:</p>
+<div class="highlight-python"><div class="highlight"><pre><span class="n">epub</span><span class="o">.</span><span class="n">package</span><span class="o">.</span><span class="n">metadata</span><span class="o">.</span><span class="n">title</span>
+<span class="c"># [class &lt;Epub.Element&gt;]</span>
 </pre></div>
 </div>
-<p>If an element contains other elements, they can be accessed via the
-list property:</p>
+<p>This returns a list of &lt;title&gt; elements. It&#8217;s a little confusing at first, but it makes
+sense when you realize an EPUB can have multiple titles. In fact, several of the metadata
+types are allowed multiple entries. To prevent confusion, a list is returned be default.</p>
+<p>To access the data contained in an element, do the following:</p>
+<div class="highlight-python"><div class="highlight"><pre><span class="n">epub</span><span class="o">.</span><span class="n">package</span><span class="o">.</span><span class="n">metadata</span><span class="o">.</span><span class="n">title</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">tag</span><span class="o">.</span><span class="n">name</span>
+<span class="c"># {http://purl.org/dc/elements/1.1/}title</span>
+
+<span class="n">epub</span><span class="o">.</span><span class="n">package</span><span class="o">.</span><span class="n">metadata</span><span class="o">.</span><span class="n">title</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">tag</span><span class="o">.</span><span class="n">localname</span>
+<span class="c"># title</span>
+
+<span class="n">epub</span><span class="o">.</span><span class="n">package</span><span class="o">.</span><span class="n">metadata</span><span class="o">.</span><span class="n">title</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">tag</span><span class="o">.</span><span class="n">namespace</span>
+<span class="c"># http://purl.org/dc/elements/1.1/</span>
+
+<span class="n">epub</span><span class="o">.</span><span class="n">package</span><span class="o">.</span><span class="n">metadata</span><span class="o">.</span><span class="n">title</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">tag</span><span class="o">.</span><span class="n">text</span>
+<span class="c"># Death Valley in &#39;49</span>
+
+<span class="n">epub</span><span class="o">.</span><span class="n">package</span><span class="o">.</span><span class="n">metadata</span><span class="o">.</span><span class="n">title</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">as_xhtml</span>
+<span class="c"># &lt;dc:title xmlns:dc=&quot;http://purl.org/dc/elements/1.1/&quot; xmlns:opf=&quot;http://www.idpf.org/2007/opf&quot; xmlns:dcterms=&quot;http://purl.org/dc/terms/&quot; xmlns:xsi=&quot;http://www.w3.org/2001/XMLSchema-instance&quot; xmlns=&quot;http://www.idpf.org/2007/opf&quot;&gt;Death Valley in &#39;49&lt;/dc:title&gt;</span>
+</pre></div>
+</div>
+<p>&lt;metadata&gt; is also an element, so the following is also valid:</p>
+<div class="highlight-python"><div class="highlight"><pre><span class="n">epub</span><span class="o">.</span><span class="n">package</span><span class="o">.</span><span class="n">metadata</span><span class="o">.</span><span class="n">tag</span><span class="o">.</span><span class="n">name</span>
+<span class="c"># {http://www.idpf.org/2007/opf}metadata</span>
+
+<span class="n">epub</span><span class="o">.</span><span class="n">package</span><span class="o">.</span><span class="n">metadata</span><span class="o">.</span><span class="n">tag</span><span class="o">.</span><span class="n">localname</span>
+<span class="c"># metadata</span>
+
+<span class="n">epub</span><span class="o">.</span><span class="n">package</span><span class="o">.</span><span class="n">metadata</span><span class="o">.</span><span class="n">tag</span><span class="o">.</span><span class="n">namespace</span>
+<span class="c"># http://www.idpf.org/2007/opf</span>
+
+<span class="n">epub</span><span class="o">.</span><span class="n">package</span><span class="o">.</span><span class="n">metadata</span><span class="o">.</span><span class="n">as_xhtml</span>
+<span class="c"># &lt;metadata xmlns=&quot;http://www.idpf.org/2007/opf&quot; xmlns:opf=&quot;http://www.idpf.org/2007/opf&quot; xmlns:dcterms=&quot;http://purl.org/dc/terms/&quot; xmlns:dc=&quot;http://purl.org/dc/elements/1.1/&quot; xmlns:xsi=&quot;http://www.w3.org/2001/XMLSchema-instance&quot;&gt;</span>
+<span class="c">#       &lt;dc:rights&gt;Public domain in the USA.&lt;/dc:rights&gt;</span>
+<span class="c">#       &lt;dc:identifier id=&quot;id&quot; opf:scheme=&quot;URI&quot;&gt;http://www.gutenberg.org/ebooks/12236&lt;/dc:identifier&gt;</span>
+<span class="c">#       &lt;dc:creator opf:file-as=&quot;Manly, William Lewis&quot;&gt;William Lewis Manly&lt;/dc:creator&gt;</span>
+<span class="c">#       &lt;dc:title&gt;Death Valley in &#39;49&lt;/dc:title&gt;</span>
+<span class="c">#       &lt;dc:language xsi:type=&quot;dcterms:RFC4646&quot;&gt;en&lt;/dc:language&gt;</span>
+<span class="c">#       &lt;dc:date opf:event=&quot;publication&quot;&gt;2004-05-01&lt;/dc:date&gt;</span>
+<span class="c">#       &lt;dc:date opf:event=&quot;conversion&quot;&gt;2010-02-15T17:50:02.335756+00:00&lt;/dc:date&gt;</span>
+<span class="c">#       &lt;dc:source&gt;http://www.gutenberg.org/files/12236/12236-h/12236-h.htm&lt;/dc:source&gt;</span>
+<span class="c">#       &lt;meta content=&quot;item26&quot; name=&quot;cover&quot;/&gt;</span>
+<span class="c"># &lt;/metadata&gt;</span>
+</pre></div>
+</div>
+<p>To read up on XML namespaces in an EPUB, start <a class="reference external" href="http://idpf.org/epub/20/spec/OPF_2.0.1_draft.htm#Section1.3.2">here</a>.</p>
+<p>You can access all of the elements contained within the metadata via the list property:</p>
 <div class="highlight-python"><div class="highlight"><pre><span class="n">epub</span><span class="o">.</span><span class="n">metadata</span><span class="o">.</span><span class="n">list</span>
 <span class="c"># [class &lt;Epub.Element&gt;, class &lt;Epub.Element&gt;, class &lt;Epub.Element&gt;, class &lt;Epub.Element&gt;, class &lt;Epub.Element&gt;, class &lt;Epub.Element&gt;, class &lt;Epub.Element&gt;, class &lt;Epub.Element&gt;, class &lt;Epub.Element&gt;]</span>
 </pre></div>
 </div>
 <p>They can also be directly iterated over:</p>
 <div class="highlight-python"><div class="highlight"><pre><span class="k">for</span> <span class="n">element</span> <span class="ow">in</span> <span class="n">epub</span><span class="o">.</span><span class="n">metadata</span><span class="p">:</span>
-  <span class="k">print</span> <span class="s">&quot;</span><span class="si">%s</span><span class="s"> : </span><span class="si">%s</span><span class="s">&quot;</span> <span class="o">%</span><span class="p">(</span><span class="n">element</span><span class="o">.</span><span class="n">tag</span><span class="o">.</span><span class="n">localname</span><span class="p">,</span> <span class="n">element</span><span class="o">.</span><span class="n">tag</span><span class="o">.</span><span class="n">text</span><span class="p">)</span>
-  <span class="k">for</span> <span class="n">k</span><span class="p">,</span><span class="n">v</span> <span class="ow">in</span> <span class="n">element</span><span class="o">.</span><span class="n">tag</span><span class="o">.</span><span class="n">iteritems</span><span class="p">():</span>
-    <span class="k">print</span> <span class="s">&quot;</span><span class="se">\t</span><span class="s"> </span><span class="si">%s</span><span class="s"> : </span><span class="si">%s</span><span class="s">&quot;</span> <span class="o">%</span><span class="p">(</span><span class="n">k</span><span class="p">,</span><span class="n">v</span><span class="p">)</span>
+        <span class="k">print</span> <span class="s">&quot;</span><span class="si">%s</span><span class="s"> : </span><span class="si">%s</span><span class="s">&quot;</span> <span class="o">%</span><span class="p">(</span><span class="n">element</span><span class="o">.</span><span class="n">tag</span><span class="o">.</span><span class="n">localname</span><span class="p">,</span> <span class="n">element</span><span class="o">.</span><span class="n">tag</span><span class="o">.</span><span class="n">text</span><span class="p">)</span>
+        <span class="k">for</span> <span class="n">k</span><span class="p">,</span><span class="n">v</span> <span class="ow">in</span> <span class="n">element</span><span class="o">.</span><span class="n">tag</span><span class="o">.</span><span class="n">iteritems</span><span class="p">():</span>
+                <span class="k">print</span> <span class="s">&quot;</span><span class="se">\t</span><span class="s"> </span><span class="si">%s</span><span class="s"> : </span><span class="si">%s</span><span class="s">&quot;</span> <span class="o">%</span><span class="p">(</span><span class="n">k</span><span class="p">,</span><span class="n">v</span><span class="p">)</span>
 
 <span class="c"># rights : Public domain in the USA.</span>
 <span class="c"># identifier : http://www.gutenberg.org/ebooks/12236</span>
@@ -130,30 +231,10 @@ list property:</p>
 <span class="c">#  name : cover</span>
 </pre></div>
 </div>
-<p>If a manifest element references a file, it can be access via the element&#8217;s
-<cite>get_file()</cite> method. A string buffer will be returned.:</p>
-<div class="highlight-python"><div class="highlight"><pre><span class="nb">type</span><span class="p">(</span><span class="n">epub</span><span class="o">.</span><span class="n">manifest</span><span class="p">[</span><span class="mi">2</span><span class="p">]</span><span class="o">.</span><span class="n">get_file</span><span class="p">())</span>
-<span class="c"># &lt;type &#39;str&#39;&gt;</span>
-</pre></div>
-</div>
-</div>
-<div class="section" id="navigating-the-data-structure">
-<h1>Navigating the Data Structure<a class="headerlink" href="#navigating-the-data-structure" title="Permalink to this headline">¶</a></h1>
-<p>An EPUB file is a zip file that contains a book&#8217;s resources. And the
-EPUB standard uses XHTML and CSS to both describe the book and format
-its content.</p>
-<p>That&#8217;s a gross simplification, but it suffices for a general understanding.
-If you&#8217;re planning to do any real work with EPUBs, I suggest starting
-your journey down the wiki rabbit hole <a class="reference external" href="http://en.wikipedia.org/wiki/EPUB">here</a>.</p>
-<p>The bulk of an EPUBs descriptive data is contained in the content.opf file. Its
-contents are made browsable in the epubzilla library via its four main elements:
-<strong>metadata</strong>, <strong>manifest</strong>, <strong>spine</strong>, <strong>guide</strong></p>
-<p>These elements are all child elements of the package element</p>
-<p>The library was designed to be as intuitive as possible, so there are typically
-several ways to access the same data within an EPUB. This is also reflective of the
-highly self referential nature of the data. For example, a reference to a single
-image may appear in the metadata, the manifest, the spine and the xhtml document
-that defines the book text. But we&#8217;re getting ahead of ourselves...</p>
+<p>There are typically several ways to access the same data within an EPUB. This is
+reflective of the highly self referential nature of the data. For example, a reference
+to a single image may appear in the metadata, the manifest, the spine and within the
+xhtml document that defines the book text. But we&#8217;re getting ahead of ourselves...</p>
 <div class="section" id="epub-package">
 <h2>Epub.Package<a class="headerlink" href="#epub-package" title="Permalink to this headline">¶</a></h2>
 <p>The package element is the root element of the content.opf file. It contains the
@@ -169,7 +250,7 @@ which must be declared at the root of all OPF Package Documents:</p>
 <span class="c"># package</span>
 
 <span class="k">print</span> <span class="n">epub</span><span class="o">.</span><span class="n">package</span><span class="o">.</span><span class="n">tag</span><span class="o">.</span><span class="n">attributes</span>
-<span class="c">#{u&#39;version&#39;: &#39;2.0&#39;, u&#39;unique-identifier&#39;: &#39;id&#39;}</span>
+<span class="c"># {u&#39;version&#39;: &#39;2.0&#39;, u&#39;unique-identifier&#39;: &#39;id&#39;}</span>
 </pre></div>
 </div>
 <p>The version attribute refers to the OPF version.</p>
@@ -191,15 +272,15 @@ and the <a class="reference external" href="http://idpf.org/epub/20/spec/OPF_2.0
 specifications.:</p>
 <div class="highlight-python"><div class="highlight"><pre><span class="n">epub</span><span class="o">.</span><span class="n">metadata</span><span class="o">.</span><span class="n">as_xhtml</span>
 <span class="c"># &lt;metadata xmlns=&quot;http://www.idpf.org/2007/opf&quot; xmlns:opf=&quot;http://www.idpf.org/2007/opf&quot; xmlns:dcterms=&quot;http://purl.org/dc/terms/&quot; xmlns:dc=&quot;http://purl.org/dc/elements/1.1/&quot; xmlns:xsi=&quot;http://www.w3.org/2001/XMLSchema-instance&quot;&gt;</span>
-<span class="c">#   &lt;dc:rights&gt;Public domain in the USA.&lt;/dc:rights&gt;</span>
-<span class="c">#   &lt;dc:identifier id=&quot;id&quot; opf:scheme=&quot;URI&quot;&gt;http://www.gutenberg.org/ebooks/12236&lt;/dc:identifier&gt;</span>
-<span class="c">#   &lt;dc:creator opf:file-as=&quot;Manly, William Lewis&quot;&gt;William Lewis Manly&lt;/dc:creator&gt;</span>
-<span class="c">#   &lt;dc:title&gt;Death Valley in &#39;49&lt;/dc:title&gt;</span>
-<span class="c">#   &lt;dc:language xsi:type=&quot;dcterms:RFC4646&quot;&gt;en&lt;/dc:language&gt;</span>
-<span class="c">#   &lt;dc:date opf:event=&quot;publication&quot;&gt;2004-05-01&lt;/dc:date&gt;</span>
-<span class="c">#  &lt;dc:date opf:event=&quot;conversion&quot;&gt;2010-02-15T17:50:02.335756+00:00&lt;/dc:date&gt;</span>
-<span class="c">#  &lt;dc:source&gt;http://www.gutenberg.org/files/12236/12236-h/12236-h.htm&lt;/dc:source&gt;</span>
-<span class="c">#  &lt;meta content=&quot;item26&quot; name=&quot;cover&quot;/&gt;</span>
+<span class="c">#       &lt;dc:rights&gt;Public domain in the USA.&lt;/dc:rights&gt;</span>
+<span class="c">#       &lt;dc:identifier id=&quot;id&quot; opf:scheme=&quot;URI&quot;&gt;http://www.gutenberg.org/ebooks/12236&lt;/dc:identifier&gt;</span>
+<span class="c">#       &lt;dc:creator opf:file-as=&quot;Manly, William Lewis&quot;&gt;William Lewis Manly&lt;/dc:creator&gt;</span>
+<span class="c">#       &lt;dc:title&gt;Death Valley in &#39;49&lt;/dc:title&gt;</span>
+<span class="c">#       &lt;dc:language xsi:type=&quot;dcterms:RFC4646&quot;&gt;en&lt;/dc:language&gt;</span>
+<span class="c">#       &lt;dc:date opf:event=&quot;publication&quot;&gt;2004-05-01&lt;/dc:date&gt;</span>
+<span class="c">#       &lt;dc:date opf:event=&quot;conversion&quot;&gt;2010-02-15T17:50:02.335756+00:00&lt;/dc:date&gt;</span>
+<span class="c">#       &lt;dc:source&gt;http://www.gutenberg.org/files/12236/12236-h/12236-h.htm&lt;/dc:source&gt;</span>
+<span class="c">#       &lt;meta content=&quot;item26&quot; name=&quot;cover&quot;/&gt;</span>
 <span class="c"># &lt;/metadata&gt;</span>
 </pre></div>
 </div>
@@ -218,7 +299,8 @@ specifications.:</p>
 <h2>Epub.Manifest<a class="headerlink" href="#epub-manifest" title="Permalink to this headline">¶</a></h2>
 <p>The manifest element lists the actual files used in the EPUB:</p>
 <div class="highlight-python"><div class="highlight"><pre><span class="k">for</span> <span class="n">item</span> <span class="ow">in</span> <span class="n">epub</span><span class="o">.</span><span class="n">manifest</span><span class="p">:</span>
-   <span class="k">print</span> <span class="n">item</span><span class="o">.</span><span class="n">tag</span><span class="o">.</span><span class="n">attributes</span>
+        <span class="k">print</span> <span class="n">item</span><span class="o">.</span><span class="n">tag</span><span class="o">.</span><span class="n">attributes</span>
+
 <span class="c"># {u&#39;href&#39;: &#39;www.gutenberg.org@files@12236@12236-h@frontispiece.png&#39;, u&#39;id&#39;: &#39;item1&#39;, u&#39;media-type&#39;: &#39;image/png&#39;}</span>
 <span class="c"># {u&#39;href&#39;: &#39;www.gutenberg.org@files@12236@12236-h@ch_01.png&#39;, u&#39;id&#39;: &#39;item2&#39;, u&#39;media-type&#39;: &#39;image/png&#39;}</span>
 <span class="c"># {u&#39;href&#39;: &#39;www.gutenberg.org@files@12236@12236-h@ch_03.png&#39;, u&#39;id&#39;: &#39;item3&#39;, u&#39;media-type&#39;: &#39;image/png&#39;}</span>
@@ -250,14 +332,14 @@ specifications.:</p>
 </div>
 <p>There are a few cheater methods available to quickly test for the media-type of the manifest element:</p>
 <div class="highlight-python"><div class="highlight"><pre><span class="k">for</span> <span class="n">item</span> <span class="ow">in</span> <span class="n">epub</span><span class="o">.</span><span class="n">manifest</span><span class="p">:</span>
-  <span class="k">if</span> <span class="n">item</span><span class="o">.</span><span class="n">isDocument</span><span class="p">():</span>
-    <span class="k">print</span> <span class="s">&quot;document&quot;</span>
-  <span class="k">if</span> <span class="n">item</span><span class="o">.</span><span class="n">isImage</span><span class="p">():</span>
-    <span class="k">print</span> <span class="s">&quot;image&quot;</span>
-  <span class="k">if</span> <span class="n">item</span><span class="o">.</span><span class="n">isCSS</span><span class="p">():</span>
-    <span class="k">print</span> <span class="s">&quot;css&quot;</span>
-  <span class="k">if</span> <span class="n">item</span><span class="o">.</span><span class="n">isTOC</span><span class="p">():</span>
-    <span class="k">print</span> <span class="s">&quot;table of contents&quot;</span>
+        <span class="k">if</span> <span class="n">item</span><span class="o">.</span><span class="n">isDocument</span><span class="p">():</span>
+                <span class="k">print</span> <span class="s">&quot;document&quot;</span>
+        <span class="k">if</span> <span class="n">item</span><span class="o">.</span><span class="n">isImage</span><span class="p">():</span>
+                <span class="k">print</span> <span class="s">&quot;image&quot;</span>
+        <span class="k">if</span> <span class="n">item</span><span class="o">.</span><span class="n">isCSS</span><span class="p">():</span>
+                <span class="k">print</span> <span class="s">&quot;css&quot;</span>
+        <span class="k">if</span> <span class="n">item</span><span class="o">.</span><span class="n">isTOC</span><span class="p">():</span>
+                <span class="k">print</span> <span class="s">&quot;table of contents&quot;</span>
 <span class="c"># image</span>
 <span class="c"># image</span>
 <span class="c"># image</span>
@@ -336,9 +418,9 @@ to do various fancy things with the content:</p>
 <span class="c">#        &lt;/navLabel&gt;</span>
 <span class="c">#        &lt;content src=&quot;www.gutenberg.org@files@12236@12236-h@12236-h-0.htm#pgepubid00002&quot;/&gt;</span>
 <span class="c">#      &lt;/navPoint&gt;</span>
-<span class="c">#              ...</span>
-<span class="c">#              ... (omitted for brevity)</span>
-<span class="c">#              ...</span>
+<span class="c">#               ...</span>
+<span class="c">#               ... (omitted for brevity)</span>
+<span class="c">#               ...</span>
 <span class="c">#  &lt;/navMap&gt;</span>
 <span class="c"># &lt;/ncx&gt;</span>
 </pre></div>
@@ -354,24 +436,24 @@ tag does **not**</em> determine the actual order of the book&#8217;s content
 <p>Elements in the spine refer to files referenced in the manifest. Their order in the spine
 determines the order the book will be displayed in by an ereader:</p>
 <div class="highlight-python"><div class="highlight"><pre><span class="k">for</span> <span class="n">order</span><span class="p">,</span> <span class="n">element</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="n">epub</span><span class="o">.</span><span class="n">spine</span><span class="p">):</span>
-   <span class="k">print</span> <span class="s">&#39;[</span><span class="si">%s</span><span class="s">] </span><span class="si">%s</span><span class="s">&#39;</span> <span class="o">%</span><span class="p">(</span><span class="n">order</span><span class="p">,</span> <span class="n">element</span><span class="o">.</span><span class="n">tag</span><span class="o">.</span><span class="n">localname</span><span class="p">)</span>
-   <span class="k">for</span> <span class="n">k</span><span class="p">,</span><span class="n">v</span> <span class="ow">in</span> <span class="n">element</span><span class="o">.</span><span class="n">tag</span><span class="o">.</span><span class="n">iteritems</span><span class="p">():</span>
-       <span class="k">print</span> <span class="s">&#39;</span><span class="se">\t</span><span class="si">%s</span><span class="s"> : </span><span class="si">%s</span><span class="s">&#39;</span> <span class="o">%</span><span class="p">(</span><span class="n">k</span><span class="p">,</span><span class="n">v</span><span class="p">)</span>
+        <span class="k">print</span> <span class="s">&#39;[</span><span class="si">%s</span><span class="s">] </span><span class="si">%s</span><span class="s">&#39;</span> <span class="o">%</span><span class="p">(</span><span class="n">order</span><span class="p">,</span> <span class="n">element</span><span class="o">.</span><span class="n">tag</span><span class="o">.</span><span class="n">localname</span><span class="p">)</span>
+        <span class="k">for</span> <span class="n">k</span><span class="p">,</span><span class="n">v</span> <span class="ow">in</span> <span class="n">element</span><span class="o">.</span><span class="n">tag</span><span class="o">.</span><span class="n">iteritems</span><span class="p">():</span>
+                <span class="k">print</span> <span class="s">&#39;</span><span class="se">\t</span><span class="si">%s</span><span class="s"> : </span><span class="si">%s</span><span class="s">&#39;</span> <span class="o">%</span><span class="p">(</span><span class="n">k</span><span class="p">,</span><span class="n">v</span><span class="p">)</span>
 <span class="c"># [0] itemref</span>
-<span class="c">#      idref : item21</span>
-<span class="c">#      linear : yes</span>
+<span class="c">#       idref : item21</span>
+<span class="c">#       linear : yes</span>
 <span class="c"># [1] itemref</span>
-<span class="c">#      idref : item22</span>
-<span class="c">#      linear : yes</span>
+<span class="c">#       idref : item22</span>
+<span class="c">#       linear : yes</span>
 <span class="c"># [2] itemref</span>
-<span class="c">#      idref : item23</span>
-<span class="c">#      linear : yes</span>
+<span class="c">#       idref : item23</span>
+<span class="c">#       linear : yes</span>
 <span class="c"># [3] itemref</span>
-<span class="c">#      idref : item24</span>
-<span class="c">#      linear : yes</span>
+<span class="c">#       idref : item24</span>
+<span class="c">#       linear : yes</span>
 <span class="c"># [4] itemref</span>
-<span class="c">#      idref : item25</span>
-<span class="c">#      linear : yes</span>
+<span class="c">#       idref : item25</span>
+<span class="c">#       linear : yes</span>
 </pre></div>
 </div>
 <p>The manifest element referenced by the spine element can be retreived directly from the spine:</p>
@@ -408,14 +490,14 @@ example types</p>
 </div></blockquote>
 <p>The full list of guide types can be found in the <a class="reference external" href="http://idpf.org/epub/20/spec/OPF_2.0.1_draft.htm#Section2.6">OPF specification</a>.</p>
 <div class="highlight-python"><div class="highlight"><pre><span class="k">for</span> <span class="n">element</span> <span class="ow">in</span> <span class="n">epub</span><span class="o">.</span><span class="n">guide</span><span class="p">:</span>
-   <span class="k">print</span> <span class="s">&quot;</span><span class="si">%s</span><span class="s"> : </span><span class="si">%s</span><span class="s">&quot;</span> <span class="o">%</span><span class="p">(</span><span class="n">element</span><span class="o">.</span><span class="n">tag</span><span class="o">.</span><span class="n">localname</span><span class="p">,</span> <span class="n">element</span><span class="o">.</span><span class="n">tag</span><span class="o">.</span><span class="n">text</span><span class="p">)</span>
-   <span class="k">for</span> <span class="n">k</span><span class="p">,</span><span class="n">v</span> <span class="ow">in</span> <span class="n">element</span><span class="o">.</span><span class="n">tag</span><span class="o">.</span><span class="n">iteritems</span><span class="p">():</span>
-       <span class="k">print</span> <span class="s">&quot;</span><span class="se">\t</span><span class="s"> </span><span class="si">%s</span><span class="s"> : </span><span class="si">%s</span><span class="s">&quot;</span> <span class="o">%</span><span class="p">(</span><span class="n">k</span><span class="p">,</span><span class="n">v</span><span class="p">)</span>
+        <span class="k">print</span> <span class="s">&quot;</span><span class="si">%s</span><span class="s"> : </span><span class="si">%s</span><span class="s">&quot;</span> <span class="o">%</span><span class="p">(</span><span class="n">element</span><span class="o">.</span><span class="n">tag</span><span class="o">.</span><span class="n">localname</span><span class="p">,</span> <span class="n">element</span><span class="o">.</span><span class="n">tag</span><span class="o">.</span><span class="n">text</span><span class="p">)</span>
+<span class="k">for</span> <span class="n">k</span><span class="p">,</span><span class="n">v</span> <span class="ow">in</span> <span class="n">element</span><span class="o">.</span><span class="n">tag</span><span class="o">.</span><span class="n">iteritems</span><span class="p">():</span>
+        <span class="k">print</span> <span class="s">&quot;</span><span class="se">\t</span><span class="s"> </span><span class="si">%s</span><span class="s"> : </span><span class="si">%s</span><span class="s">&quot;</span> <span class="o">%</span><span class="p">(</span><span class="n">k</span><span class="p">,</span><span class="n">v</span><span class="p">)</span>
 
 <span class="c"># reference :</span>
-<span class="c">#       href : cover.jpg</span>
-<span class="c">#       type : cover</span>
-<span class="c">#       title : Cover Image</span>
+<span class="c">#        href : cover.jpg</span>
+<span class="c">#        type : cover</span>
+<span class="c">#        title : Cover Image</span>
 </pre></div>
 </div>
 </div>

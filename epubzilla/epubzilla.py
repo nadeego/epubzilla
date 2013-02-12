@@ -148,7 +148,7 @@ class Epub(object):
             element_class.as_xhtml = etree.tostring(element_tree)
             # Step through the attrib dict and replace each key with its localname version
             # i.e. if the key is '{namespace}event', replace it with 'event'.
-            # We already know the appropriate namespace for each element, so this should be OK
+            # There *shouldn't* be any collisions.
             element_class.tag.attributes = { etree.QName(key).localname: value for key,value in element_tree.attrib.iteritems() }
             element_class.tag.localname = etree.QName(element_tree).localname
             element_class.tag.namespace = etree.QName(element_tree).namespace
@@ -182,10 +182,9 @@ class Epub(object):
             setattr(self, element['name'], element_class)
 
             # If we just created the spine element, we need to pass it
-            # a reference to the manifest so it can access. This will enable
-            # the spine to access manifeset elements directly
-            #  note: this assumes the manifest element has alreay been created
-
+            # a reference to the manifest. This will enable the spine element to access
+            # manifeset elements directly
+            # note: this assumes the manifest element has alreay been created
             if element['name'] == 'spine':
                 self.spine.manifest = self.manifest
 
@@ -270,6 +269,15 @@ class Element(object):
 
     def __setitem__(self, key, value):
         self.list[key] = value
+        
+    
+    def __getattr__(self, name):
+        newlist = []
+        for element in self.list:
+            if element.tag.localname == name:
+                newlist.append(element)
+        return newlist
+    
 
 class ManifestElement(Element):
     """A class representing the 'item' XHTML element in an epub manifest.

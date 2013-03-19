@@ -1,15 +1,16 @@
 #!/usr/bin/python
 
-"""epubzilla.py: a python library for extracting data from EPUB files
+"""epubzilla.py: a python library for creating, editing and extracting data from EPUB files
 
 __author__: "Nicholas O'Deegan"
 __license__: "GPLv3"
-__version__: "0.1.1"
+__version__: "0.2.0"
 __email__: "odeegan@gmail.com"
 """
 
 
 from lxml import etree
+from lxml import objectify
 import os.path
 import zipfile
 
@@ -17,11 +18,13 @@ import zipfile
 
 PATH_TO_CONTAINER_XML = "META-INF/container.xml"
 
+CONTAINER_NSMAP = {'n':'urn:oasis:names:tc:opendocument:xmlns:container'}
 
-XML_NAMESPACES = {
-    'n':'urn:oasis:names:tc:opendocument:xmlns:container',
-    'opf':'http://www.idpf.org/2007/opf',
-    'dc':'http://purl.org/dc/elements/1.1/'}
+PACKAGE_NSMAP = {'opf':'http://www.idpf.org/2007/opf',
+                 'dc':'http://purl.org/dc/elements/1.1/',
+                 'xsi': 'http://www.w3.org/2001/XMLSchema-instance',
+                 'dcterms': 'http://purl.org/dc/terms/'}
+
 
 
 class Epub(object):
@@ -29,20 +32,26 @@ class Epub(object):
     def __init__(self):
         self.filename = None
         self.package = Package()
-        self.metadata = MetaData()
-        self.manifest = Manifest()
-        self.spine = Spine()
-        self.guide = Guide()
         self.parts = []
         self.images = []
         self.css = []
         self._cover = None
-   
+
+    def __getattr__(self, name):
+        """ """
+        for element in getattr(self.package, name):
+            if element.tag.localname == name:
+                return element
+
     @property
     def title(self):
         """Returns the EPUBS title"""
         return self.metadata.get('title')
-   
+     
+    @title.setter
+    def title(self, string):
+        print "adding title: %s" %string
+           
     @property
     def author(self):
         """Returns the value of the 'file-as' attribute of the first creator
@@ -55,22 +64,18 @@ class Epub(object):
                     return item.tag['file-as']
                 else:
                     return item.tag.text
-  
-    
+     
     @property
     def cover(self):
         if self._cover:
-            return self._cover
-        
+            return self._cover       
         for element in self.metadata:
             if element.tag.localname == 'meta' and 'name' in element.tag.attributes:
                 if element.tag['name'] == 'cover':
                     self._cover = self.manifest.getElementById(element.tag['content'])
                     return self._cover
         return None
-            
-        
-        
+                 
         
     @staticmethod
     def from_file(epub_file):
@@ -100,7 +105,7 @@ class Epub(object):
         container_xml = archive.read(PATH_TO_CONTAINER_XML)
         container_xml_tree = etree.fromstring(container_xml)
         fullpath = container_xml_tree.xpath('n:rootfiles/n:rootfile/@full-path',
-                                             namespaces=XML_NAMESPACES)[0]
+                                             namespaces=CONTAINER_NSMAP)[0]
 
         # Each major XML element in the content.opf file is mapped to its own class.
         # This dict maps those classes to the XPaths that point to the corresponding XML
@@ -136,72 +141,53 @@ class Epub(object):
 
         tree = etree.fromstring(archive.read(fullpath))
         
-        for element in element_map:
+        for element_type in element_map:
             try:
-                element_tree = tree.xpath(element['element_xpath'], namespaces=XML_NAMESPACES)[0]
+                element_tree = tree.xpath(element_type['element_xpath'], namespaces=PACKAGE_NSMAP)[0]
             except IndexError as e:
             # If the element is marked as optional, just keep going if we don't find it.
-                if element['optional']:
+                if element_type['optional']:
                     continue
                 else:
-                    print element
-            element_class = element['class']()
-            element_class.as_xhtml = etree.tostring(element_tree)
+                    print element_type
+
+            element = getattr(self, element_type['name'])
+            
             # Step through the attrib dict and replace each key with its localname version
             # i.e. if the key is '{namespace}event', replace it with 'event'.
             # There *shouldn't* be any collisions.
-            element_class.tag.attributes = { etree.QName(key).localname: value for key,value in element_tree.attrib.iteritems() }
-            element_class.tag.localname = etree.QName(element_tree).localname
-            element_class.tag.namespace = etree.QName(element_tree).namespace
-            element_class.text = element_tree.text
-            
-            if 'sub_element_class' in element:
-                sub_element_tree = element_tree.xpath(element['sub_element_xpath'], namespaces=XML_NAMESPACES)
+            #element.tag.attributes = { etree.QName(key).localname: value for key,value in element_tree.attrib.iteritems() }
+            element.tag.attributes = element_tree.attrib
+            element.tag.name = etree.QName(element_tree).localname
+            element.tag.namespace = etree.QName(element_tree).namespace
+            element.text = element_tree.text
+           
+            if 'sub_element_class' in element_type:
+                sub_element_tree = element_tree.xpath(element_type['sub_element_xpath'], namespaces=PACKAGE_NSMAP)
                 for k in sub_element_tree:
-                    sub_element_class = element['sub_element_class']()
-                    sub_element_class.as_xhtml = etree.tostring(k)
-                    sub_element_class.tag.attributes = { etree.QName(key).localname: value for key,value in k.attrib.iteritems() }
-                    sub_element_class.tag.localname = etree.QName(k.tag).localname
-                    sub_element_class.tag.namespace = etree.QName(k.tag).namespace
+                    sub_element_class = element_type['sub_element_class']()
+                    #sub_element_class.tag.attributes = { etree.QName(key).localname: value for key,value in k.attrib.iteritems() }
+                    sub_element_class.tag.attributes = k.attrib
                     sub_element_class.tag.text = k.text
-                    element_class.append(sub_element_class)
-
+                    sub_element_class.tag.name = etree.QName(k.tag).localname
+                    sub_element_class.tag.namespace = etree.QName(k.tag).namespace                              
+                    element.append(sub_element_class)
 
                     # if we just created a ManifestElement, we need to additionally
                     # pass it a reference to the epub archive and the dirname
                     # contained in the fullpath in order for it to access the file
                     # it points to
-
                     if type(sub_element_class) == ManifestElement:
                         # fullpath is the path to the content.opf file.
                         # This should also be the path to the manifest item files.
                         sub_element_class.basedir = os.path.dirname(fullpath)
-                        sub_element_class.archive = archive
-                        
-
-
-            # Assigns the class we just created as an attribute of the Package object.
-            # The attr name is taken from the 'name' value in the element_map above.
-            # This allows us to access the element like so:
-            #
-            #    epub.package.<element>
-            if not element['name'] == 'package':
-                setattr(self.package, element['name'], element_class)
-           
-            
-            # Assigns the class we just created as an attribute of the Epub object.
-            # The attr name is taken from the 'name' value in the element_map above. 
-            # This provides a shortcut, so in addition to the above we can access
-            # the element like so:
-            #
-            #     epub.<element>
-            setattr(self, element['name'], element_class)
+                        sub_element_class.archive = archive                      
 
             # If we just created the spine element, we need to pass it
             # a reference to the manifest. This will enable the spine element to access
             # manifeset elements directly
             # note: this assumes the manifest element has alreay been created
-            if element['name'] == 'spine':
+            if element_type['name'] == 'spine':
                 self.spine.manifest = self.manifest
 
         # read in the items from the manifest             
@@ -224,30 +210,35 @@ class Epub(object):
 
 
 class Tag(object):
-    def __init__(self):
+    def __init__(self, owner=None, namespace="", text="", attributes={}):
+        self.owner = owner
         self.localname = ""
-        self.namespace = ""
-        self.attributes = {}
-        self._text = ""   
+        self.attributes = attributes
+        self.text = text 
+        self._namespace = namespace
 
-    def __repr__(self):
-        return "class <Epub.Tag>"
-    
-    @property
-    def text(self):
-        return self._text
-    
-    @text.setter
-    def text(self, value):
-        if value == None:
-            self._text = ""
-        else:
-            self._text = value
-    
     @property
     def name(self):
         return '{%s}%s' %(self.namespace, self.localname)
-        
+    
+    @name.setter
+    def name(self, name):
+        if '}' in name:
+            self.localname = name.split('}')[1]
+        else:
+            self.localname = name
+
+    @property
+    def namespace(self):
+        if self._namespace:
+            return self._namespace
+        else:
+            return self.owner.namespace
+
+    @namespace.setter
+    def namespace(self, namespace):
+        self._namespace = namespace
+      
     def __getitem__(self, key):
         return self.attributes[key]
     
@@ -263,57 +254,188 @@ class Tag(object):
     def iterkeys(self):
         return self.attributes.iterkeys()
 
+    def __repr__(self):
+        return "class <Epub.Tag>"
+    
+
 class Element(object):
     
     def __init__(self):
-        self.as_xhtml = ""
-        self.tag = Tag()
-        self.list = []
- 
+        # this should generate rather than just display the xhtml
+        self.parent = None
+        self.tag = Tag(owner = self)
+        self._namespace = None
+        self.parent = None
+       
+    @property
+    def namespace(self):
+        """This gets the parent's namespace."""
+        
+        if self.parent:
+            return self.parent.tag.namespace
+        return ""
+
     def __repr__(self):
-        return "class <Epub.Element>"
+        return "class <Epub.Element>"      
     
-    def append(self, i):
-        self.list.append(i) 
+
+    
+
+class CompositeElement(Element):
+    
+    def __init__(self):
+        super(CompositeElement, self).__init__()
+        self.list = []
+
+    def __repr__(self):
+        return "class <Epub.CompositeElement>"
+    
+    def append(self, element):
+        element.parent = self
+        self.list.append(element)
 
     def __len__(self):
         return len(self.list)
 
-    def __getitem__(self, key):
-        return self.list[key]
+    def __getitem__(self, index):
+        return self.list[index]
 
-    def __setitem__(self, key, value):
-        self.list[key] = value
-        
-    
+    def __setitem__(self, index, value):
+        """ only use when explicitly setting a member of its list element"""
+        print "setting %s to %s" %(index, value)
+        self.list[index] = value    
+
     def __getattr__(self, name):
+        """if there more than one element with the same tag name, this returns
+        them as a list of elements"""
         newlist = []
         for element in self.list:
             if element.tag.localname == name:
                 newlist.append(element)
         return newlist
-    
 
-class ManifestElement(Element):
+    def etree(self, root=None):
+        # add tagname and namespace map
+        root = etree.Element(self.tag.localname, nsmap=PACKAGE_NSMAP)
+        
+        # set default namespace for sub elements
+        root.set("xmlns", self.tag.namespace)
+        # add attributes
+        for key, value in self.tag.attributes.iteritems():
+            root.set(key, value)
+        for subelement in self.list:
+            se = etree.SubElement(root, subelement.tag.name, attrib=subelement.tag.attributes)
+            se.text = subelement.tag.text
+   
+        return etree.tostring(root, pretty_print=True)
+
+
+class Package(CompositeElement):
+    """A class representing the package XHTML element found in the contents.opf
+    file of an epub
+    """    
+        
+    def __init__(self):
+        super(Package, self).__init__()
+        self.tag.name = "package"
+        self.tag.attributes = {u"version": "2.0",
+                               u"unique-identifier" : "id"}
+
+        # default XML namespace for children of the package element
+        self.tag.namespace = PACKAGE_NSMAP['opf']
+        self.append(MetaData())
+        self.append(Manifest())
+        self.append(Spine())
+        self.append(Guide())
+                    
+    def __repr__(self):
+        return "class <Epub.Package>"
+
+
+class MetaData(CompositeElement):
+    """A class representing the metadata XHTML element found in the contents.opf
+    file of an epub
+    """    
+    def __init__(self):
+        super(MetaData, self).__init__()
+        self.tag.name = "metadata"
+
+
+    def __repr__(self):
+        return "class <Epub.MetaData>"
+
+
+    def add_sub_element(self, tag, text="", attributes={}):       
+        """creates a subelement of this element"""        
+        
+        super(MetaData, self).add_sub_element(tag, text, attributes)
+  
+    def get(self, tag):
+        for element in self.list:
+            if tag == element.tag.localname:
+                return element.tag.text
+
+
+
+class Spine(CompositeElement):
+    """A class representing the spine XHTML element found in the contents.opf
+    file of an epub
+    """
+    def __init__(self):
+        super(Spine, self).__init__()
+        self.tag.name = "spine"
+        self.manifest = None
+        
+    def __repr__(self):
+        return "class <Epub.Spine>"
+    
+    def get_manifest_element(self, element):
+        for item in self.manifest:
+            if element.tag['idref'] == item.tag['id']:
+                return item
+        return None
+
+
+class Guide(CompositeElement):
+    """A class representing the guide XHTML element found in the contents.opf
+    file of an epub
+    """    
+    def __init__(self):
+        super(Guide, self).__init__()
+        self.tag.name = "guide"
+  
+    def __repr__(self):
+        return "class <Epub.Guide>"
+
+
+class Manifest(CompositeElement):
+    """A class representing the manifest XHTML element found in the contents.opf
+    file of an epub
+    """    
+    def __init__(self):
+        super(Manifest, self).__init__()
+        self.tag.name = "manifest"
+
+    def __repr__(self):
+        return "class <Epub.Manifest>"
+
+    def getElementById(self, element_id):
+        for element in self.list:
+            if element.tag['id'] == element_id:    
+                return element
+        raise Exception("Could not find element with id=%s in the manifest" %element_id)
+            
+
+
+class ManifestElement(CompositeElement):
     """A class representing the 'item' XHTML element in an epub manifest.
     """
 
     def __init__(self):
-        """
-        ManifestElement constructor
-    
-        @data_member archive: an instance of the epub archive as returned by
-        zipfile.Zipfile(file.epub). 
-    
-        @data_member dirname: dirname contained in the epub's fullpath 
-        attribute found in the container.xml file. The fullpath is the path
-        to the epub content.opf file. 
-        """
         super(ManifestElement, self).__init__()
         self.archive = None
         self.basedir = "" 
-        
-        
+               
     def isImage(self):
         return 0 in [x.find('image') for x in self.tag.attributes.values()]
     
@@ -343,82 +465,6 @@ class ManifestElement(Element):
             return tree.xpath("string()")
         else:
             raise Exception("Element is not an XHTML document")
-
-
-class Package(Element):
-    """A class representing the package XHTML element found in the contents.opf
-    file of an epub
-    """    
-    def __init__(self):
-        super(Package, self).__init__()
-    
-    def __repr__(self):
-        return "class <Epub.Package>"
-
-
-class MetaData(Element):
-    """A class representing the metadata XHTML element found in the contents.opf
-    file of an epub
-    """    
-    def __init__(self):
-        super(MetaData, self).__init__()
-
-    def __repr__(self):
-        return "class <Epub.MetaData>"
-                
-    def get(self, tag):
-        for element in self.list:
-            if tag == element.tag.localname:
-                return element.tag.text
-
-
-class Spine(Element):
-    """A class representing the spine XHTML element found in the contents.opf
-    file of an epub
-    """
-    def __init__(self):
-        super(Spine, self).__init__()
-        self.manifest = None
-        
-    def __repr__(self):
-        return "class <Epub.Spine>"
-    
-    def get_manifest_element(self, element):
-        for item in self.manifest:
-            if element.tag['idref'] == item.tag['id']:
-                return item
-        return None
-
-
-class Guide(Element):
-    """A class representing the guide XHTML element found in the contents.opf
-    file of an epub
-    """    
-    def __init__(self):
-        super(Guide, self).__init__()
-    
-    def __repr__(self):
-        return "class <Epub.Guide>"
-
-class Manifest(Element):
-    """A class representing the manifest XHTML element found in the contents.opf
-    file of an epub
-    """    
-    def __init__(self):
-        super(Manifest, self).__init__()
-
-    def __repr__(self):
-        return "class <Epub.Manifest>"
-
-    def getElementById(self, element_id):
-        for element in self.list:
-            if element.tag['id'] == element_id:    
-                return element
-        raise Exception("Could not find element with id=%s in the manifest" %element_id)
-            
-
-
-
 
 
 

@@ -91,6 +91,8 @@ EPUB standard uses XML, XHTML and CSS to both describe the book and format
 its content. That&#8217;s a gross simplification, but it suffices for a general understanding.</p>
 <p>If you&#8217;re planning to do any real work with EPUBs, I suggest starting
 your journey down the wiki rabbit hole <a class="reference external" href="http://en.wikipedia.org/wiki/EPUB">here</a>.</p>
+<div class="section" id="file-layout">
+<h2>File Layout<a class="headerlink" href="#file-layout" title="Permalink to this headline">¶</a></h2>
 <p>Here&#8217;s the file layout of an unzipped EPUB from the
 Gutenberg project (<a class="reference external" href="http://www.gutenberg.org/ebooks/12236">Manly-DeathValley-images.epub</a>)</p>
 <div class="highlight-python"><pre>.
@@ -235,6 +237,7 @@ types are allowed multiple entries. To prevent confusion, a list is returned be 
 reflective of the highly self referential nature of the data. For example, a reference
 to a single image may appear in the metadata, the manifest, the spine and within the
 xhtml document that defines the book text. But we&#8217;re getting ahead of ourselves...</p>
+</div>
 <div class="section" id="epub-package">
 <h2>Epub.Package<a class="headerlink" href="#epub-package" title="Permalink to this headline">¶</a></h2>
 <p>The package element is the root element of the content.opf file. It contains the
@@ -531,6 +534,26 @@ example types</p>
 <span class="c"># &lt;type &#39;str&#39;&gt;</span>
 </pre></div>
 </div>
+<p>There is no explicit cover element. There is a meta element in the metadata that points
+to an image in the manifest:</p>
+<div class="highlight-python"><pre>&lt;meta content="item26" name="cover"/&gt;</pre>
+</div>
+<p>This indicates that the image with id <strong>&#8220;item26&#8221;</strong> is the cover image. Which
+corresponds to an item element in the manifest:</p>
+<div class="highlight-python"><pre>&lt;item href="cover.jpg" id="item26" media-type="image/jpeg"/&gt;</pre>
+</div>
+<p>Which points to an actual file in the EPUB zip file. See above for an overview of
+the <a class="reference internal" href="#file-layout">File Layout</a>.</p>
+<p>You can skip the package element when navigating the datastructure:</p>
+<div class="highlight-python"><div class="highlight"><pre><span class="n">epub</span><span class="o">.</span><span class="n">package</span><span class="o">.</span><span class="n">manifest</span>
+<span class="c"># class &lt;Epub.Manifest&gt;</span>
+
+<span class="n">epub</span><span class="o">.</span><span class="n">manifest</span>
+<span class="c"># class &lt;Epub.Manifest&gt;</span>
+</pre></div>
+</div>
+<p>It&#8217;s a bit of a cheat, but each of the major elements is a subelement of package, so it
+saves you a few characters.</p>
 <p>The following methods for accessing tag attributes are equivalent:</p>
 <div class="highlight-python"><div class="highlight"><pre><span class="k">print</span> <span class="n">epub</span><span class="o">.</span><span class="n">cover</span><span class="o">.</span><span class="n">tag</span><span class="o">.</span><span class="n">attributes</span><span class="p">[</span><span class="s">&#39;id&#39;</span><span class="p">]</span>
 <span class="c"># item26</span>
@@ -573,6 +596,7 @@ a valid EPUB 2.0.1 file.</p>
 <li><a class="reference internal" href="#requirements">Requirements</a></li>
 <li><a class="reference internal" href="#quickstart">QuickStart</a></li>
 <li><a class="reference internal" href="#navigating-the-data-structure">Navigating the Data Structure</a><ul>
+<li><a class="reference internal" href="#file-layout">File Layout</a></li>
 <li><a class="reference internal" href="#epub-package">Epub.Package</a></li>
 <li><a class="reference internal" href="#epub-metadata">Epub.MetaData</a></li>
 <li><a class="reference internal" href="#epub-manifest">Epub.Manifest</a><ul>

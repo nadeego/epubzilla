@@ -57,6 +57,9 @@ its content. That's a gross simplification, but it suffices for a general unders
 If you're planning to do any real work with EPUBs, I suggest starting
 your journey down the wiki rabbit hole `here <http://en.wikipedia.org/wiki/EPUB>`_.
 
+File Layout
+-----------
+
 Here's the file layout of an unzipped EPUB from the 
 Gutenberg project (`Manly-DeathValley-images.epub <http://www.gutenberg.org/ebooks/12236>`_) ::
 
@@ -521,6 +524,31 @@ Get the epub cover image::
  
 	type(epub.cover.get_file())
 	# <type 'str'>
+
+There is no explicit cover element. There is a meta element in the metadata that points
+to an image in the manifest::
+
+	<meta content="item26" name="cover"/>
+
+This indicates that the image with id **"item26"** is the cover image. Which
+corresponds to an item element in the manifest::
+
+	<item href="cover.jpg" id="item26" media-type="image/jpeg"/>
+
+Which points to an actual file in the EPUB zip file. See above for an overview of
+the `File Layout`_.
+
+
+You can skip the package element when navigating the datastructure::
+
+	epub.package.manifest
+	# class <Epub.Manifest>
+
+	epub.manifest
+	# class <Epub.Manifest>
+	
+It's a bit of a cheat, but each of the major elements is a subelement of package, so it
+saves you a few characters.
 
 The following methods for accessing tag attributes are equivalent::
 

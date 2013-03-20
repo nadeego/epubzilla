@@ -10,7 +10,6 @@ __email__: "odeegan@gmail.com"
 
 
 from lxml import etree
-from lxml import objectify
 import os.path
 import zipfile
 
@@ -224,7 +223,9 @@ class Tag(object):
     @name.setter
     def name(self, name):
         if '}' in name:
-            self.localname = name.split('}')[1]
+            ns, ln = name.split('}') 
+            self.namespace = ns
+            self.localname = ln
         else:
             self.localname = name
 
@@ -239,6 +240,8 @@ class Tag(object):
     def namespace(self, namespace):
         self._namespace = namespace
       
+    # methods to make the tag object mimic a dictionary
+    
     def __getitem__(self, key):
         return self.attributes[key]
     
@@ -278,8 +281,23 @@ class Element(object):
     def __repr__(self):
         return "class <Epub.Element>"      
     
+    def _xml_tree(self, root = None, tree = None):
+        """Creates an lxml etree structure
+           Returns both the etree and the root"""
+        if tree and root != None:
+            subelement = tree.SubElement(root, self.tag.name, attrib=self.tag.attributes)
+            subelement.text = self.tag.text
+        else:
+            root = etree.Element(self.tag.localname, nsmap=PACKAGE_NSMAP)
+            root.set("xmlns", self.tag.namespace)
+            for key, value in self.tag.attributes.iteritems():
+                root.set(key, value)            
+                root.text = self.tag.text
+            return (etree, root)
 
-    
+    def to_string(self):
+        etree, root = self._xml_tree()
+        return etree.tostring(root, pretty_print=True)
 
 class CompositeElement(Element):
     
@@ -302,32 +320,41 @@ class CompositeElement(Element):
 
     def __setitem__(self, index, value):
         """ only use when explicitly setting a member of its list element"""
-        print "setting %s to %s" %(index, value)
         self.list[index] = value    
 
     def __getattr__(self, name):
-        """if there more than one element with the same tag name, this returns
-        them as a list of elements"""
+        """if there more than one element with the same tag name, this 
+        returns them as a list of elements"""
         newlist = []
         for element in self.list:
             if element.tag.localname == name:
                 newlist.append(element)
         return newlist
 
-    def etree(self, root=None):
-        # add tagname and namespace map
-        root = etree.Element(self.tag.localname, nsmap=PACKAGE_NSMAP)
+
+    def _xml_tree(self, root = None, tree = None):
+        """Creates an lxml etree structure. If there are child elements,
+        it will add them to the tree. Returns both the etree and the root"""
         
-        # set default namespace for sub elements
-        root.set("xmlns", self.tag.namespace)
-        # add attributes
-        for key, value in self.tag.attributes.iteritems():
-            root.set(key, value)
-        for subelement in self.list:
-            se = etree.SubElement(root, subelement.tag.name, attrib=subelement.tag.attributes)
-            se.text = subelement.tag.text
+        #TODO: do I include the xml declaration?
+        #  xml_declaration=True
+        
+        if tree and root != None:
+            subelement = tree.SubElement(root, self.tag.name, attrib=self.tag.attributes)
+            subelement.text = self.tag.text
+            for child in self.list:
+                child._xml_tree(root = subelement, tree = tree)
+        else:           
+            root = etree.Element(self.tag.localname, nsmap=PACKAGE_NSMAP)
+            # set default namespace
+            root.set("xmlns", self.tag.namespace)
+            for key, value in self.tag.attributes.iteritems():
+                root.set(key, value)
+                root.text = self.tag.text
+            for subelement in self.list:
+                subelement._xml_tree(root = root, tree = etree)
    
-        return etree.tostring(root, pretty_print=True)
+            return (etree, root)
 
 
 class Package(CompositeElement):

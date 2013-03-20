@@ -36,6 +36,11 @@ class Epub(object):
         self.css = []
         self._cover = None
 
+    
+    
+    
+    
+    
     def __getattr__(self, name):
         """ """
         for element in getattr(self.package, name):
@@ -84,7 +89,7 @@ class Epub(object):
         """
         self = Epub()
 
-        #TODO: zipfile.ZipFile accepts a file or a fileobject.
+        #TODO: zipfile.ZipFile accepts a filename or a fileobject.
         # That seems ambiguous. We should probably create a 
         # separate method to create an EPUB from a file object to be more
         # clear.
@@ -312,6 +317,11 @@ class CompositeElement(Element):
         element.parent = self
         self.list.append(element)
 
+    def add_sub_element(self, tag, text="", attributes={}):      
+        """ Create an appropriate subelement and append it to this
+        CompositeElement's list """
+        raise Exception("add_sub_element is not implemented")
+
     def __len__(self):
         return len(self.list)
 
@@ -394,8 +404,8 @@ class MetaData(CompositeElement):
 
     def add_sub_element(self, tag, text="", attributes={}):       
         """creates a subelement of this element"""        
+        self.append()
         
-        super(MetaData, self).add_sub_element(tag, text, attributes)
   
     def get(self, tag):
         for element in self.list:
@@ -477,7 +487,7 @@ class ManifestElement(CompositeElement):
        
     def get_file(self):   
         """
-        @return: the file referenced in the manifest as an str
+        @return: the file referenced in the manifest as a string
         """
         
         return self.archive.read(self.basedir 

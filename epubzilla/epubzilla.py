@@ -24,18 +24,23 @@ PACKAGE_NSMAP = {'opf':'http://www.idpf.org/2007/opf',
                  'xsi': 'http://www.w3.org/2001/XMLSchema-instance',
                  'dcterms': 'http://purl.org/dc/terms/'}
 
+TOC_NSMAP = {'xml': 'http://www.w3.org/XML/1998/namespace'}
 
 
 class Epub(object):
   
     def __init__(self):
         self.filename = None
+        self.mimetype = "application/epub+zip"
+        self.container = Container()
+        self.toc = Toc()
         self.package = Package()
+        #TODO: do something about these lists
         self.parts = []
         self.images = []
         self.css = []
-        self.archive = None
-        self.path_to_content = ""
+        # Used to keep track of the EPUB contents.
+        self.contents = {}
         self._cover = None
     
     def __getattr__(self, name):
@@ -46,6 +51,14 @@ class Epub(object):
             if element.localname == name:
                 return element
 
+    @property
+    def full_path(self):
+        self.container.full_path
+
+    @full_path.setter
+    def full_path(self, full_path):
+        self.container.full_path = full_path
+    
     @property
     def title(self):
         """Returns the EPUBS title"""
@@ -70,6 +83,8 @@ class Epub(object):
      
     @property
     def cover(self):
+    # TODO: This is confusing. Should it return an image iostream, the
+    # metdata element, or the manifest element?
         if self._cover:
             return self._cover       
         for element in self.metadata:
@@ -80,14 +95,37 @@ class Epub(object):
                     return self._cover
         return None
 
-    #TODO: this is problematic because we don't know where the library lives
-    def get_file(self, full_path_to_file):   
+    def add_part(self, filename, html):
+        """Adds a part to the curren EPUB. This is usually a htm/html file.
+        The filename should content a relative path."""
+        # TODO: raise an exception if it's not html
+        self.contents[self.path_to_contents + "/" + filename] = html
+        
+    def add_image(self, filename, image_buffer):
+        # TODO: raise an exception if we can't establish
+        # the image / mimetype
+        self.contents[self.path_to_contents + "/" + filename] = image_buffer
+       
+    def add_css(self, filename, css):
+        """Adds a part to the curren EPUB. This is usually a htm/html file.
+        The filename should content a relative path."""
+        
+        self.contents[self.path_to_contents + "/" + filename] = css
+
+    def get_file(self, relative_file_path):   
         """ Returns the file from the zip archive we just imported
         """
-        print full_path_to_file 
-        return self.archive.read(self.path_to_content 
+        if self.contents:
+            return self.contents[self.path_to_contents 
                                  + "/"
-                                 + full_path_to_file)
+                                 + relative_file_path]
+        else:
+            #TODO: this should be able to get a document we've added
+            # whether it's in the zip archive we just imported
+            # or our data structure
+            raise Exception("[%s] does not exist in\
+                             the contents of this EPUB." %relative_file_path)
+
 
     @staticmethod
     def from_file(epub_file):
@@ -109,12 +147,16 @@ class Epub(object):
             self.filename = epub_file
 
         try:
-            self.archive = zipfile.ZipFile(epub_file)
+            archive = zipfile.ZipFile(epub_file)
+            # loads every file into our contents dict
+            # key'd on the filename
+            for filename in archive.namelist():
+                self.contents[filename] = archive.read(filename)
         except Exception:
             print 'Could not open zipfile "%s" \n' %self.filename
 
         # parse container.xml for full path to content.opf file
-        container_xml = self.archive.read(PATH_TO_CONTAINER_XML)
+        container_xml = self.contents[PATH_TO_CONTAINER_XML]
         container_xml_tree = etree.fromstring(container_xml)
         path_to_opf = container_xml_tree.xpath('n:rootfiles/n:rootfile/@full-path',
                                              namespaces=CONTAINER_NSMAP)[0]
@@ -122,7 +164,7 @@ class Epub(object):
         # Set the base directory to the content files in
         # the archive. We need this to read the individual files
         # later. (for example, images, documents, css, etc.)
-        self.path_to_content = os.path.dirname(path_to_opf)
+        self.full_path = os.path.dirname(path_to_opf)
         # Each major XML element in the content.opf file is mapped to its own class.
         # This dict maps those classes to the XPaths that point to the corresponding XML
         # element.
@@ -151,7 +193,7 @@ class Epub(object):
                          'optional': True}]
    
 
-        tree = etree.fromstring(self.archive.read(path_to_opf))
+        tree = etree.fromstring(self.contents[path_to_opf])
         
         for element_type in element_map:
             try:
@@ -210,6 +252,22 @@ class Epub(object):
         return self    
 
 
+    def make(self):
+        # write mimetype file
+        # write container.xml
+        # write content.opf
+        # write manifest
+        # write spine
+        # write guide
+        # add contents
+        # create archive
+        
+        pass
+
+
+
+
+
 class Element(object):
     def __init__(self, parent=None, name="", namespace="", text="", attributes={}):
         self.parent = parent
@@ -259,7 +317,6 @@ class Element(object):
             subelement.text = self.text
         else:
             root = etree.Element(self.localname, nsmap=PACKAGE_NSMAP)
-            root.set("xmlns", self.namespace)
             for key, value in self.attributes.iteritems():
                 root.set(key, value)            
                 root.text = self.text
@@ -286,6 +343,7 @@ class CompositeElement(Element):
     
     def __init__(self, *args, **kwargs):
         super(CompositeElement, self).__init__(*args, **kwargs)
+        self._nsmap = None
         self.list = []
 
     def __repr__(self):
@@ -296,6 +354,20 @@ class CompositeElement(Element):
         CompositeElement's list """
         sub_element.parent = self
         self.list.append(sub_element)
+        return sub_element
+
+    @property
+    def nsmap(self):
+        if self._nsmap:
+            return self._nsmap
+        else:
+            if self.parent:
+                return self.parent.nsmap
+        return self._nsmap
+
+    @nsmap.setter
+    def nsmap(self, nsmap):
+        self._nsmap = nsmap
 
     def __len__(self):
         return len(self.list)
@@ -331,9 +403,10 @@ class CompositeElement(Element):
             for child in self.list:
                 child._xml_tree(root = subelement, tree = tree)
         else:           
-            root = etree.Element(self.localname, nsmap=PACKAGE_NSMAP)
+            root = etree.Element(self.localname, nsmap=self.nsmap)
             # set default namespace
-            root.set("xmlns", self.namespace)
+            if self.namespace:
+                root.set("xmlns", self.namespace)
             for key, value in self.attributes.iteritems():
                 root.set(key, value)
                 root.text = self.text
@@ -352,7 +425,8 @@ class Package(CompositeElement):
         super(Package, self).__init__()
         self.name = "package"
         self.attributes = {u"version": "2.0",
-                               u"unique-identifier" : "id"}
+                           u"unique-identifier" : "id"}
+        self.nsmap = PACKAGE_NSMAP
 
         # default XML namespace for children of the package element
         self.namespace = PACKAGE_NSMAP['opf']
@@ -363,6 +437,18 @@ class Package(CompositeElement):
                     
     def __repr__(self):
         return "class <Epub.Package>"
+    
+    
+    def to_string(self):
+        """This adds the xml and content type declaration to the string output.
+        This is only done for the package element, because it's the actual root
+        element in the container.opf file."""
+        
+        etree, root = self._xml_tree()
+        return etree.tostring(root, 
+                              pretty_print=True, 
+                              xml_declaration=True, 
+                              encoding="utf-8")
 
 
 class MetaData(CompositeElement):
@@ -396,7 +482,7 @@ class MetaData(CompositeElement):
 
     def add_sub_element(self, sub_element):
         """ Create an appropriate subelement and append it to this
-        CompositeElement's list """
+        CompositeElement's list. Returns the element just created. """
 
         if sub_element.localname in MetaData.dublin_core_elements\
             and PACKAGE_NSMAP['dc'] != sub_element.namespace :
@@ -467,6 +553,71 @@ class Guide(CompositeElement):
   
     def __repr__(self):
         return "class <Epub.Guide>"
+    
+
+class Container(CompositeElement):
+    """A class representing the container.xml file""" 
+       
+    def __init__(self, full_path="contents"):
+        super(Container, self).__init__()
+        self.name = "container"
+        self.nsmap = CONTAINER_NSMAP
+        self._full_path = full_path
+        self.rebuild_xml()
+
+    @property
+    def full_path(self):
+        return self._full_path
+
+    @full_path.setter
+    def full_path(self, full_path):
+        # Each time the full_path is changed, rebuild the container
+        self._full_path = full_path
+        self.rebuild_xml()
+    
+    
+    def rebuild_xml(self):
+        #remove all sub_elements
+        self.list = []
+        # readd them from scratch with new full_path
+        rootfiles = self.add_sub_element(CompositeElement(name="rootfiles"))
+        rootfiles.add_sub_element(Element(
+                            name="rootfile",
+                            attributes={"media-type": "application/oebps-package+xml",
+                                        "full-path" : self.full_path
+                                        }))
+   
+    def __repr__(self):
+        return "class <Epub.Container>"
+
+
+class Toc(CompositeElement):
+    """A class representing the container.xml file""" 
+       
+    def __init__(self, full_path="contents"):
+        super(Toc, self).__init__()
+        self.name = "ncx"
+        self.nsmap = TOC_NSMAP
+        # set default namespace
+        self.namespace = "http://www.daisy.org/z3986/2005/ncx/"
+        self.attributes = {"version": "2005-1",
+                           "{%s}%s" %(self.nsmap['xml'], 'lang'): "en"}
+    
+    def _rebuild_xml(self):
+        #remove all sub_elements
+        self.list = []
+        # readd them from scratch with new full_path
+        #rootfiles = self.add_sub_element(CompositeElement(name="rootfiles"))
+        #rootfiles.add_sub_element(Element(
+        #                    name="rootfile",
+        #                    attributes={"media-type": "application/oebps-package+xml",
+        #                                "full-path" : self.full_path
+        #                                }))
+   
+    def __repr__(self):
+        return "class <Epub.Toc>"
+
+
 
 
 

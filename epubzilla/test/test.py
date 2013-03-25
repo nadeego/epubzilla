@@ -19,11 +19,16 @@ e = Epub.from_file("Manly-DeathValley-images.epub")
 
 
 
-#epub = Epub()
 
 #zip = zipfile.ZipFile("Manly-DeathValley-images.epub")
 
 #for filename in zip.namelist():
 #    print filename
 
-print e.toc.to_string()
+#print e.metadata.identifier[0].text
+#print e.toc.to_string()
+#print e.spine.to_string()
+
+
+e.toc.update()
+

@@ -30,5 +30,5 @@ e = Epub.from_file("Manly-DeathValley-images.epub")
 #print e.spine.to_string()
 
 
-e.toc.update()
+e.toc.build()
 

@@ -1,12 +1,12 @@
 #!/usr/bin/python
 
 """epubzilla.py: a python library for creating, editing and extracting data from EPUB files
-
 __author__: "Nicholas O'Deegan"
 __license__: "GPLv3"
-__version__: "0.2.0"
 __email__: "odeegan@gmail.com"
 """
+__version__= '0.2.0'
+
 
 
 # used to parse and generate xml
@@ -666,7 +666,7 @@ class Toc(CompositeElement):
     """A class representing the container.xml file. It expects an instance
     of the epub in order to generate the table of contents"""
        
-    def __init__(self, epub):
+    def __init__(self, epub, depth=2):
         super(Toc, self).__init__()
         self.epub = epub
         self.name = "ncx"
@@ -675,23 +675,16 @@ class Toc(CompositeElement):
         self.namespace = "http://www.daisy.org/z3986/2005/ncx/"
         self.attributes = {"version": "2005-1",
                            "{%s}%s" %(self.nsmap['xml'], 'lang'): "en"}
-        self._depth = "1"
+        self.depth = 1
     
     
-    @property
-    def depth(self):
-        return self._depth
     
-    @depth.setter
-    def depth(self, depth):
-        self._depth = str(depth)
-        self.update()
-    
-    def update(self):
-        for part in self.epub.parts:
-            path_to_file = part.attributes['href']
-            soup = BeautifulSoup(self.epub.get_file(path_to_file))
-            print soup.find_all('h3')
+    def build(self):
+        # remove all the child elements and start fresh
+        self.list = []
+        self._build_head()
+        self._build_doc_title()
+        self._build_navmap()
 
     
     def _build_head(self):
@@ -699,10 +692,21 @@ class Toc(CompositeElement):
         self.head.add_sub_element(
                     Element(name="meta",
                             attributes={
+                                "name": "dtb:depth",
+                                 "content": str(self.depth)
+                                 }))
+        self.head.add_sub_element(
+                    Element(name="meta",
+                            attributes={
+                                "name": "dtb:generator",
+                                 "content": "Epubzilla %s" %__version__
+                                 }))
+        self.head.add_sub_element(
+                    Element(name="meta",
+                            attributes={
                                 "name": "dtb:totalPageCount",
                                  "content": "0"
                                  }))
-        
         self.head.add_sub_element(
                     Element(name="meta",
                             attributes={
@@ -723,10 +727,46 @@ class Toc(CompositeElement):
                                  # metadata identifier 
                                  "content": self.epub.metadata.identifier[0].text
                                   }))
+
+
+    def _build_doc_title(self):
+        doc_title = CompositeElement(name="docTitle")
+        self.add_sub_element(doc_title)
+        doc_title_text = Element(name="text")
+        doc_title_text.text = self.epub.title
+        doc_title.add_sub_element(doc_title_text)      
+
     
     def _build_navmap(self):
+        self.add_sub_element(CompositeElement(name="navmap"))
+        
+        header_tag_set = set()
+        header_tag_list = []
+        # parse the text parts for header tags
+        for part in self.epub.parts:
+            path_to_file = part.attributes['href']
+            soup = BeautifulSoup(self.epub.get_file(path_to_file))
+            header_tags = soup.find_all(['h1', 'h2', 'h3', 'h4', 'h5'])
+            header_tag_list.extend(header_tags)
+            for tag in header_tags:
+                # we want a unique set of header types
+                header_tag_set.add(tag.name)
+        # convert the set to a list for sorting
+        header_list = list(header_tag_set)
+        # sort the unique list of header tag types
+        sorted(header_list)
+        # grab the first n header tag types where n = self.depth
+        header_list = header_list[:self.depth]
+        # grab only those tags from our complete set of tags across
+        # all parts
+        toc_header_tags = [tag for tag in header_tag_list if tag.name in header_list]
+        
+        for id, tag in enumerate(toc_header_tags):
+            pass
+    
+    
+    def _add_navpoint(self):
         pass
-
 
 
     def __repr__(self):

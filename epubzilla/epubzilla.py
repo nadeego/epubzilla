@@ -29,7 +29,8 @@ PACKAGE_NSMAP =   {'opf':'http://www.idpf.org/2007/opf',
                    'xsi': 'http://www.w3.org/2001/XMLSchema-instance',
                    'dcterms': 'http://purl.org/dc/terms/'}
 
-TOC_NSMAP =       {'xml': 'http://www.w3.org/XML/1998/namespace'}
+TOC_NSMAP =       {'xml': 'http://www.w3.org/XML/1998/namespace',
+                   'ncx': 'http://www.daisy.org/z3986/2005/ncx/'}
 
 
 class Epub(object):
@@ -174,19 +175,17 @@ class Epub(object):
         """Sets the text of the file in the contents dict"""
         self.contents[file_path] = text 
 
-    def get_file(self, relative_file_path):   
+    def get_file(self, file_path):   
         """ Returns the file from the zip archive we just imported."""
         if self.contents:
-            return self.contents[self.full_path 
-                                 + "/"
-                                 + relative_file_path]
+            return self.contents[file_path]
         else:
             #TODO: this should be able to get a document we've added
             # whether it's in the zip archive we just imported
             # or our data structure
             raise Exception("[%s] does not exist in\
                              the contents of this EPUB." 
-                             %self.full_path + "/" + relative_file_path)
+                             %file_path)
 
     @staticmethod
     def from_file(epub_file):
@@ -299,17 +298,31 @@ class Epub(object):
         return self    
 
 
-    def make(self):
+    def make(self, filename):
         # write mimetype file
+        self.set_file('mimetype', self.mimetype)       
         # write container.xml
+        self.set_file(PATH_TO_CONTAINER_XML, 
+                      self.container.to_string(xml_declaration=True))
         # write content.opf
-        # write manifest
-        # write spine
-        # write guide
-        # add contents
+        self.set_file('%s/%s' %(self.full_path, 'content.opf'), 
+                      self.package.to_string(xml_declaration=True))
+
+        # recreate the table of contents
+        self.toc.build()
+        self.set_file('%s/%s' %(self.full_path, 'toc.ncx'), 
+                      self.toc.to_string(xml_declaration=True))
+
+
         # create archive
+        with zipfile.ZipFile(filename, 'w') as zip:
+            # mimetype has to be the first file written
+            zip.writestr('mimetype', self.contents['mimetype'])
+            for epub_file_path, contents in self.contents.iteritems():
+                if epub_file_path != 'mimetype':
+                    zip.writestr(epub_file_path, contents)
+
        
-        pass
 
 
 
@@ -489,14 +502,6 @@ class Package(CompositeElement):
     def __repr__(self):
         return "class <Epub.Package>"
     
-    
-    def to_string(self, xml_declaration=True):
-        """This adds the xml and content type declaration to the string output.
-        This is only done for the package element, because it's the actual root
-        element in the container.opf file."""
-        
-        super(Package, self).to_string(xml_declaration=True)
-
 
 class MetaData(CompositeElement):
     """A class representing the metadata XHTML element found in the contents.opf
@@ -632,7 +637,9 @@ class Container(CompositeElement):
     def __init__(self, full_path="contents"):
         super(Container, self).__init__()
         self.name = "container"
+        self.namespace = CONTAINER_NSMAP['n']
         self.nsmap = CONTAINER_NSMAP
+        self.attributes = {'version': '1.0'}
         self._full_path = full_path
         self._build_xml()
 
@@ -655,7 +662,7 @@ class Container(CompositeElement):
         rootfiles.add_sub_element(Element(
                             name="rootfile",
                             attributes={"media-type": "application/oebps-package+xml",
-                                        "full-path" : self.full_path
+                                        "full-path" : self.full_path + '/content.opf'
                                         }))
    
     def __repr__(self):
@@ -670,11 +677,12 @@ class Toc(CompositeElement):
         super(Toc, self).__init__()
         self.epub = epub
         self.name = "ncx"
-        self.nsmap = TOC_NSMAP
+        #self.nsmap = TOC_NSMAP
         # set default namespace
-        self.namespace = "http://www.daisy.org/z3986/2005/ncx/"
-        self.attributes = {"version": "2005-1",
-                           "{%s}%s" %(self.nsmap['xml'], 'lang'): "en"}
+        #self.namespace = "http://www.daisy.org/z3986/2005/ncx/"
+        self.attributes = {"xmlns": TOC_NSMAP['ncx'],
+                           "version": "2005-1",
+                           "{%s}%s" %(TOC_NSMAP['xml'], 'lang'): "en"}
         self.depth = 1
     
     
@@ -730,44 +738,48 @@ class Toc(CompositeElement):
 
 
     def _build_doc_title(self):
-        doc_title = CompositeElement(name="docTitle")
-        self.add_sub_element(doc_title)
-        doc_title_text = Element(name="text")
+        doc_title = self.add_sub_element(CompositeElement(name="docTitle"))
+        doc_title_text = doc_title.add_sub_element(Element(name="text"))
         doc_title_text.text = self.epub.title
-        doc_title.add_sub_element(doc_title_text)      
 
     
     def _build_navmap(self):
-        self.add_sub_element(CompositeElement(name="navmap"))
-        
-        header_tag_set = set()
-        header_tag_list = []
+        self.navmap = self.add_sub_element(CompositeElement(name="navMap"))
+        all_headers = []
+        header_name_set = set()
         # parse the text parts for header tags
+        header_id = 0
         for part in self.epub.parts:
             path_to_file = part.attributes['href']
-            soup = BeautifulSoup(self.epub.get_file(path_to_file))
-            header_tags = soup.find_all(['h1', 'h2', 'h3', 'h4', 'h5'])
-            header_tag_list.extend(header_tags)
-            for tag in header_tags:
-                # we want a unique set of header types
-                header_tag_set.add(tag.name)
-        # convert the set to a list for sorting
-        header_list = list(header_tag_set)
-        # sort the unique list of header tag types
-        sorted(header_list)
-        # grab the first n header tag types where n = self.depth
-        header_list = header_list[:self.depth]
-        # grab only those tags from our complete set of tags across
-        # all parts
-        toc_header_tags = [tag for tag in header_tag_list if tag.name in header_list]
-        
-        for id, tag in enumerate(toc_header_tags):
-            pass
-    
-    
-    def _add_navpoint(self):
-        pass
+            soup = BeautifulSoup(self.epub.get_file(self.epub.full_path + "/" + path_to_file))
+            headers = soup.find_all(['h1', 'h2', 'h3', 'h4', 'h5'])
+            for header_tag in headers:
+                header_name_set.add(header_tag.name)
+                header_tag['id'] = header_id
+                self.epub.set_file(self.epub.full_path + "/" + path_to_file,
+                                   str(soup))
+                all_headers.append((header_tag, path_to_file))
+                header_id = header_id + 1
+        header_name_list = sorted(list(header_name_set))
+        header_name_list = header_name_list[:self.depth]
+        toc_header_tuples = [htuple for htuple in all_headers if htuple[0].name in header_name_list]
 
+
+        for t in toc_header_tuples:
+            self._add_navpoint(t[0].text, t[1])
+
+    def _add_navpoint(self, text, header_id):
+        navpoint = CompositeElement(name='navPoint',
+                                    attributes={"id" : str(len(self.navmap.list))})
+        navlabel = CompositeElement(name='navLabel')
+        navlabel_text = Element(name='text', text = text)
+        content = Element(name='content',
+                          attributes={'src' : header_id})
+        
+        self.navmap.add_sub_element(navpoint)
+        navpoint.add_sub_element(navlabel)
+        navlabel.add_sub_element(navlabel_text)
+        navpoint.add_sub_element(content)
 
     def __repr__(self):
         return "class <Epub.Toc>"

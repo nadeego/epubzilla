@@ -19,6 +19,8 @@ e = Epub.from_file("Manly-DeathValley-images.epub")
 
 
 
+e.make('our_first.epub')
+
 
 #zip = zipfile.ZipFile("Manly-DeathValley-images.epub")
 
@@ -30,5 +32,7 @@ e = Epub.from_file("Manly-DeathValley-images.epub")
 #print e.spine.to_string()
 
 
-e.toc.build()
 
+#print e.toc.to_string()
+
+#print e.get_file(e.parts[1].attributes['href'])

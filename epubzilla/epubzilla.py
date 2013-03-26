@@ -39,10 +39,10 @@ class Epub(object):
         self.filename = None
         self.mimetype = "application/epub+zip"
         self.container = Container()
-        self.package = Package()
-        self.toc = Toc(self)
-        # Used to keep track of the EPUB contents.
-        self.contents = {}
+        self.contents = Contents(self.container.path_to_content)
+        self.package = Package(self.contents)
+        self.toc = Toc(self.contents)
+        self.contents.add_observer(self.package)
     
     @property
     def metadata(self):
@@ -93,99 +93,6 @@ class Epub(object):
                     return self.manifest.get_element_by_id(element.attributes['content'])
         return None
 
-    @property
-    def full_path(self):
-        return self.container.full_path
-
-    @full_path.setter
-    def full_path(self, full_path):
-        self.container.full_path = full_path
-
-    #TODO: pstacks expects an element, not a file
-    # also, the parts needs to return the documents in the right order
-    # so we can generate the TOC correctly
-    @property
-    def parts(self):
-        """Gets the htm/html document order from the spine, then returns a
-        list of the corresponding manifest elements."""
-        
-        parts = []
-       
-        for itemref in self.spine.list:
-            element = self.manifest.get_element_by_id(itemref.attributes['idref'])
-            parts.append(element)
-        return parts
-    
-    @property
-    def images(self):
-        """Returns a sorted list (based on the href value) of image 
-        mainfest elements"""
-
-        images = []
-        for element in self.manifest.list:
-            if element.is_image():
-                images.append(element)
-        sorted(images, key=lambda element: element.attributes['href'])
-
-        return images
-    
-    @property
-    def css(self):
-        """Returns a sorted list (based on the href value) of css 
-        manifest elements"""
-
-        css = []
-        for element in self.manifest.list:
-            if element.is_css():
-                css.append(element)
-        sorted(css, key=lambda element: element.attributes['href'])
-        return css
-
-    
-    def add_part(self, relative_file_path, html):
-        # TODO: raise an exception if it's not html
-        # add item to manifest
-        self.manifest.add_item(relative_file_path)
-        # generate key for content dict based on the path to the file
-        contents_key = self.full_path + "/" + relative_file_path
-        # add the file to the epub contents dict
-        self.set_file(contents_key, html)
-        # add a reference to manifest item we just created to the spine
-        idref = str(len(self.manifest.list) - 1)
-        self.spine.add_itemref(idref)
-        # update the table of contents
-        self.toc.update()
-        
-        
-    def add_image(self, relative_file_path, image_buffer):
-        # TODO: raise an exception if we can't establish
-        # the image / mimetype
-        self.manifest.add_item(relative_file_path)
-        contents_key = self.full_path + "/" + relative_file_path
-        self.set_file(contents_key, image_buffer)
-
-       
-    def add_css(self, relative_file_path, css):
-
-        self.manifest.add_item(relative_file_path)      
-        contents_key = self.full_path + "/" + relative_file_path
-        self.set_file(contents_key, css)
-
-    def set_file(self, file_path, text):
-        """Sets the text of the file in the contents dict"""
-        self.contents[file_path] = text 
-
-    def get_file(self, file_path):   
-        """ Returns the file from the zip archive we just imported."""
-        if self.contents:
-            return self.contents[file_path]
-        else:
-            #TODO: this should be able to get a document we've added
-            # whether it's in the zip archive we just imported
-            # or our data structure
-            raise Exception("[%s] does not exist in\
-                             the contents of this EPUB." 
-                             %file_path)
 
     @staticmethod
     def from_file(epub_file):
@@ -211,12 +118,13 @@ class Epub(object):
             # loads every file into our contents dict
             # key'd on the filename
             for filename in archive.namelist():
-                self.contents[filename] = archive.read(filename)
+                print filename
+                self.contents.add_file(filename, archive.read(filename))
         except Exception:
             print 'Could not open zipfile "%s" \n' %self.filename
 
         # parse container.xml for full path to content.opf file
-        container_xml = self.contents[PATH_TO_CONTAINER_XML]
+        container_xml = self.contents.get_file(PATH_TO_CONTAINER_XML)
         container_xml_tree = etree.fromstring(container_xml)
         path_to_opf = container_xml_tree.xpath('n:rootfiles/n:rootfile/@full-path',
                                              namespaces=CONTAINER_NSMAP)[0]
@@ -265,12 +173,7 @@ class Epub(object):
                 else:
                     print "%s not found in element_map" %element_type
             
-            element = getattr(self, element_type['name'])
-            # Step through the attrib dict and replace each key with its localname version
-            # i.e. if the key is '{namespace}event', replace it with 'event'.
-            # There *shouldn't* be any collisions.
-            #element.tag.attributes = { etree.QName(key).localname: value for key,value in element_tree.attrib.iteritems() }
-
+            element = getattr(self, element_type['name'])  
             element.attributes = element_tree.attrib
             element.name = etree.QName(element_tree).localname
             element.namespace = etree.QName(element_tree).namespace
@@ -284,16 +187,7 @@ class Epub(object):
                     sub_element.text = k.text
                     sub_element.name = etree.QName(k.tag).localname
                     sub_element.namespace = etree.QName(k.tag).namespace                              
-                    element.add_sub_element(sub_element)
-                   
-            # TODO: remove this code entirely
-            # We shouldn't be passing around the entire epub unless we have to.
-            # If we just created the spine element, we need to pass it
-            # a reference to the manifest. This will enable the spine element to access
-            # manifeset elements directly
-            # note: this assumes the manifest element has alreay been created
-            #  if element_type['name'] == 'spine':
-            #    self.spine.manifest = self.manifest
+                    element.add_sub_element(sub_element)                  
 
         return self    
 
@@ -322,6 +216,48 @@ class Epub(object):
                 if epub_file_path != 'mimetype':
                     zip.writestr(epub_file_path, contents)
 
+
+class Contents(object):
+    def __init__(self, path_to_content = 'content'):
+        self.dictionary = {}
+        self.observers = []
+        self.id_counter = 0
+        
+    def add_observer(self, observer):
+        self.observers.append(observer)
+        
+    def notify_observers(self, unique_id, relative_file_path):
+        for o in self.observers:
+            o.update(unique_id, relative_file_path)
+
+    def add_file(self, relative_file_path, string_buffer):
+        # generate key for content dict based on the path to the file
+        contents_key = '%s/%s' %(self.path_to_content, relative_file_path)
+        # add the file to the epub contents dict
+        self.set_file(contents_key, string_buffer)        
+        self.notify_observers(self.id_counter, relative_file_path)
+        self.id_counter = self.id_counter + 1
+
+    def get_file(self, file_path):   
+        """Returns the file as a string buffer if its found in the contents."""
+        try:
+            print "getting :" , file_path
+            return self.contents[file_path]
+        except:
+            raise Exception("[%s] does not exist in\
+                             the contents of this EPUB." 
+                             %file_path)
+               
+    @property
+    def file_list(self):
+        return sorted(self.dictionary.keys())
+    
+    @property
+    def parts(self):
+        """Gets the htm/html document order from the spine, then returns a
+        list of the corresponding manifest elements."""
+        
+        return [(filename, string) for filename, string in self.dictionary.iteritems() if filename.endswith(('html', 'htm'))]
        
 
 
@@ -367,6 +303,12 @@ class Element(object):
     def namespace(self, namespace):
         self._namespace = namespace
 
+    def __getitem__(self, attribute_name):
+        for key, value in self.attributes.iteritems():
+            if attribute_name == key:
+                return value
+        raise KeyError(attribute_name)    
+    
     def __repr__(self):
         return "class <Epub.Element>"
     
@@ -481,8 +423,9 @@ class Package(CompositeElement):
     file of an epub
     """    
         
-    def __init__(self):
+    def __init__(self, epub_contents):
         super(Package, self).__init__()
+        
         self.name = "package"
         self.attributes = {u"version": "2.0",
                            u"unique-identifier" : "id"}
@@ -492,8 +435,10 @@ class Package(CompositeElement):
 
         self.metadata = MetaData()
         self.manifest = Manifest()
-        self.spine = Spine()
         self.guide = Guide()
+        self.spine = Spine()
+        epub_contents.add_observer(self.manifest)
+        epub_contents.add_observer(self.spine)
         self.add_sub_element(self.metadata)
         self.add_sub_element(self.manifest)
         self.add_sub_element(self.spine)
@@ -574,26 +519,28 @@ class Manifest(CompositeElement):
     def __repr__(self):
         return "class <Epub.Manifest>"
 
-    
-    def add_item(self, href):
+    def update(self, unique_id, relative_file_path):
+        """This gets called when a file is added to epub.contents"""
+        self.add_item(unique_id, relative_file_path)
+  
+    def add_item(self, unique_id, relative_file_path):
         try:
-            suffix = href.split('.')[1]
+            suffix = relative_file_path.split('.')[1]
         except IndexError:
-            print '%s is an invalid filename' %href
+            print '%s is an invalid filename' %relative_file_path
         if not suffix in Manifest.MEDIA_TYPES:
             raise Exception('%s is not a supported file type' %suffix)
                        
         self.add_sub_element(Element(
                              name='item',
                              attributes={'media-type': Manifest.MEDIA_TYPES[suffix],
-                                        'href' : href,
-                                        'id': str(len(self.list))}))        
+                                        'href' : relative_file_path,
+                                        'id': unique_id}))        
 
-
-    def get_element_by_id(self, element_id):
-        for tag in self.list:
-            if tag.attributes['id'] == element_id:    
-                return tag
+    def get_item_by_id(self, element_id):
+        for item in self.list:
+            if item['id'] == element_id:    
+                return item
         raise Exception("Could not find element with id=%s in the manifest" %element_id)
 
 
@@ -610,12 +557,14 @@ class Spine(CompositeElement):
     def __repr__(self):
         return "class <Epub.Spine>"
 
+    def update(self, unique_id, relative_file_path):
+        self.add_itemref(unique_id)
  
-    def add_itemref(self, idref):
+    def add_itemref(self, unique_id):
         self.add_sub_element(Element(
                              name='itemref',
                              attributes={'linear': 'yes',
-                                         'idref': idref}))  
+                                         'idref': unique_id}))  
  
 
 class Guide(CompositeElement):
@@ -634,23 +583,23 @@ class Guide(CompositeElement):
 class Container(CompositeElement):
     """A class representing the container.xml file""" 
        
-    def __init__(self, full_path="contents"):
+    def __init__(self, path_to_contents="contents"):
         super(Container, self).__init__()
         self.name = "container"
         self.namespace = CONTAINER_NSMAP['n']
         self.nsmap = CONTAINER_NSMAP
         self.attributes = {'version': '1.0'}
-        self._full_path = full_path
+        self._path_to_contents = path_to_contents
         self._build_xml()
 
     @property
-    def full_path(self):
-        return self._full_path
+    def path_to_contents(self):
+        return self._path_to_contents
 
-    @full_path.setter
-    def full_path(self, full_path):
+    @path_to_contents.setter
+    def path_to_contents(self, path_to_contents):
         # Each time the full_path is changed, rebuild the container
-        self._full_path = full_path
+        self._path_to_contents = path_to_contents
         self._build_xml()
     
     
@@ -662,7 +611,7 @@ class Container(CompositeElement):
         rootfiles.add_sub_element(Element(
                             name="rootfile",
                             attributes={"media-type": "application/oebps-package+xml",
-                                        "full-path" : self.full_path + '/content.opf'
+                                        "full-path" : '%s%s' %(self.path_to_contents, '/content.opf')
                                         }))
    
     def __repr__(self):
@@ -748,33 +697,34 @@ class Toc(CompositeElement):
         all_headers = []
         header_name_set = set()
         # parse the text parts for header tags
-        header_id = 0
+        counter = 0
         for part in self.epub.parts:
             path_to_file = part.attributes['href']
             soup = BeautifulSoup(self.epub.get_file(self.epub.full_path + "/" + path_to_file))
             headers = soup.find_all(['h1', 'h2', 'h3', 'h4', 'h5'])
             for header_tag in headers:
+                header_id = 'tocheader_' + str(counter)
                 header_name_set.add(header_tag.name)
                 header_tag['id'] = header_id
                 self.epub.set_file(self.epub.full_path + "/" + path_to_file,
                                    str(soup))
-                all_headers.append((header_tag, path_to_file))
-                header_id = header_id + 1
+                all_headers.append((header_id, header_tag, path_to_file))
+                counter = counter + 1
         header_name_list = sorted(list(header_name_set))
         header_name_list = header_name_list[:self.depth]
-        toc_header_tuples = [htuple for htuple in all_headers if htuple[0].name in header_name_list]
+        toc_header_tuples = [htuple for htuple in all_headers if htuple[1].name in header_name_list]
 
 
-        for t in toc_header_tuples:
-            self._add_navpoint(t[0].text, t[1])
+        for header_id, header_tag, path_to_file in toc_header_tuples:
+            self._add_navpoint(header_id, header_tag.text, path_to_file)
 
-    def _add_navpoint(self, text, header_id):
+    def _add_navpoint(self, header_id, header_tag_text, path_to_file):
         navpoint = CompositeElement(name='navPoint',
-                                    attributes={"id" : str(len(self.navmap.list))})
+                                    attributes={'id' : 'np-' + str(len(self.navmap.list))})
         navlabel = CompositeElement(name='navLabel')
-        navlabel_text = Element(name='text', text = text)
+        navlabel_text = Element(name='text', text = header_tag_text)
         content = Element(name='content',
-                          attributes={'src' : header_id})
+                          attributes={'src' : '%s#%s' %(path_to_file, header_id)})
         
         self.navmap.add_sub_element(navpoint)
         navpoint.add_sub_element(navlabel)

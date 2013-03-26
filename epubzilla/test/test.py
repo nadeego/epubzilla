@@ -19,7 +19,7 @@ e = Epub.from_file("Manly-DeathValley-images.epub")
 
 
 
-e.make('our_first.epub')
+#.make('our_first.epub')
 
 
 #zip = zipfile.ZipFile("Manly-DeathValley-images.epub")

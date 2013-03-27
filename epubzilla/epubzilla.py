@@ -38,8 +38,8 @@ class Epub(object):
     def __init__(self):
         self.filename = None
         self.mimetype = "application/epub+zip"
-        self.container = Container()
         self.files = Files()
+        self.container = Container(self.files)
         self.package = Package(self.files)
         self.toc = Toc(self)
     
@@ -92,7 +92,6 @@ class Epub(object):
                     return self.manifest.get_element_by_id(element.attributes['content'])
         return None
 
-
     @staticmethod
     def from_file(epub_file):
         """Creates an instance of Epub from an epub file
@@ -120,7 +119,7 @@ class Epub(object):
             path_to_opf = container_xml_tree.xpath('n:rootfiles/n:rootfile/@full-path',
                                              namespaces=CONTAINER_NSMAP)[0]
             # this MUST be set before we begin importing content
-            self.files.dir = os.path.dirname(path_to_opf)
+            self.container.path_to_content = os.path.dirname(path_to_opf)
             # loads every file into our contents dict
             # key'd on the filename
             for filename in archive.namelist():
@@ -189,9 +188,7 @@ class Epub(object):
                     sub_element.name = etree.QName(k.tag).localname
                     sub_element.namespace = etree.QName(k.tag).namespace                              
                     element.add_sub_element(sub_element)                  
-
         return self    
-
 
     def make(self, filename):
         # write mimetype file
@@ -246,15 +243,6 @@ class Files(object):
     def file_list(self):
         return sorted(self.dictionary.keys())
     
-    @property
-    def parts(self):
-        """Gets the htm/html document order from the spine, then returns a
-        list of the corresponding manifest elements."""
-        
-        return [(filename, string) for filename, string in self.dictionary.iteritems() if filename.endswith(('html', 'htm'))]
-       
-
-
 
 class Element(object):
     def __init__(self, parent=None, name="", namespace="", text="", attributes={}):
@@ -428,9 +416,9 @@ class Package(CompositeElement):
         self.nsmap = PACKAGE_NSMAP
 
         self.metadata = MetaData()
-        self.manifest = Manifest()
         self.guide = Guide()
         self.spine = Spine()
+        self.manifest = Manifest(self.spine)
         self.add_sub_element(self.metadata)
         self.add_sub_element(self.manifest)
         self.add_sub_element(self.spine)
@@ -503,12 +491,26 @@ class Manifest(CompositeElement):
                    }
     
     
-    def __init__(self):
+    def __init__(self, spine):
         super(Manifest, self).__init__()
         self.name = "manifest"
+        self.spine = spine
 
     def __repr__(self):
         return "class <Epub.Manifest>"
+
+    @property
+    def parts(self):
+        return [self.get_item_by_id(s['idref']) for s in self.spine.list]
+    
+    @property
+    def css(self):
+        return [element for element in self.list if element.is_css()]
+    
+    @property
+    def images(self):
+        return [element for element in self.list if element.is_image()]
+
 
     def get_item_by_id(self, element_id):
         for item in self.list:
@@ -560,23 +562,25 @@ class Guide(CompositeElement):
 class Container(CompositeElement):
     """A class representing the container.xml file""" 
        
-    def __init__(self, path_to_contents="contents"):
+    def __init__(self, files, path_to_content='OEBPS'):
         super(Container, self).__init__()
         self.name = "container"
         self.namespace = CONTAINER_NSMAP['n']
         self.nsmap = CONTAINER_NSMAP
         self.attributes = {'version': '1.0'}
-        self._path_to_contents = path_to_contents
+        self._path_to_content = path_to_content
+        self.files = files
         self._build_xml()
 
     @property
-    def path_to_contents(self):
-        return self._path_to_contents
+    def path_to_content(self):
+        return self._path_to_content
 
-    @path_to_contents.setter
-    def path_to_contents(self, path_to_contents):
+    @path_to_content.setter
+    def path_to_content(self, path_to_content):
         # Each time the full_path is changed, rebuild the container
-        self._path_to_contents = path_to_contents
+        self._path_to_content = path_to_content
+        self.files.dir = path_to_content
         self._build_xml()
     
     
@@ -588,7 +592,7 @@ class Container(CompositeElement):
         rootfiles.add_sub_element(Element(
                             name="rootfile",
                             attributes={"media-type": "application/oebps-package+xml",
-                                        "full-path" : '%s%s' %(self.path_to_contents, '/content.opf')
+                                        "full-path" : '%s%s' %(self.path_to_content, '/content.opf')
                                         }))
    
     def __repr__(self):

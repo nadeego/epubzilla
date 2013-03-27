@@ -39,10 +39,9 @@ class Epub(object):
         self.filename = None
         self.mimetype = "application/epub+zip"
         self.container = Container()
-        self.contents = Contents(self.container.path_to_content)
-        self.package = Package(self.contents)
-        self.toc = Toc(self.contents)
-        self.contents.add_observer(self.package)
+        self.files = Files()
+        self.package = Package(self.files)
+        self.toc = Toc(self)
     
     @property
     def metadata(self):
@@ -115,24 +114,26 @@ class Epub(object):
 
         try:
             archive = zipfile.ZipFile(epub_file)
+
+            container_xml = archive.read(PATH_TO_CONTAINER_XML)
+            container_xml_tree = etree.fromstring(container_xml)
+            path_to_opf = container_xml_tree.xpath('n:rootfiles/n:rootfile/@full-path',
+                                             namespaces=CONTAINER_NSMAP)[0]
+            # this MUST be set before we begin importing content
+            self.files.dir = os.path.dirname(path_to_opf)
             # loads every file into our contents dict
             # key'd on the filename
             for filename in archive.namelist():
-                print filename
-                self.contents.add_file(filename, archive.read(filename))
-        except Exception:
+                self.files.set(filename, archive.read(filename), is_abs_path=True)
+        except IOError:
             print 'Could not open zipfile "%s" \n' %self.filename
 
         # parse container.xml for full path to content.opf file
-        container_xml = self.contents.get_file(PATH_TO_CONTAINER_XML)
-        container_xml_tree = etree.fromstring(container_xml)
-        path_to_opf = container_xml_tree.xpath('n:rootfiles/n:rootfile/@full-path',
-                                             namespaces=CONTAINER_NSMAP)[0]
+        
 
         # Set the base directory to the content files in
         # the archive. We need this to read the individual files
         # later. (for example, images, documents, css, etc.)
-        self.full_path = os.path.dirname(path_to_opf)
         # Each major XML element in the content.opf file is mapped to its own class.
         # This dict maps those classes to the XPaths that point to the corresponding XML
         # element.
@@ -161,7 +162,7 @@ class Epub(object):
                          'optional': True}]
    
 
-        tree = etree.fromstring(self.contents[path_to_opf])
+        tree = etree.fromstring(self.files.get(path_to_opf, is_abs_path=True))
         
         for element_type in element_map:
             try:
@@ -194,59 +195,52 @@ class Epub(object):
 
     def make(self, filename):
         # write mimetype file
-        self.set_file('mimetype', self.mimetype)       
+        self.files.set('mimetype', self.mimetype, is_abs_path=True)       
+        
         # write container.xml
-        self.set_file(PATH_TO_CONTAINER_XML, 
-                      self.container.to_string(xml_declaration=True))
+        self.files.set(PATH_TO_CONTAINER_XML, 
+                       self.container.to_string(xml_declaration=True),
+                       is_abs_path=True)
         # write content.opf
-        self.set_file('%s/%s' %(self.full_path, 'content.opf'), 
+        self.files.set('%s/%s' %(self.files.dir, 'content.opf'), 
                       self.package.to_string(xml_declaration=True))
 
         # recreate the table of contents
         self.toc.build()
-        self.set_file('%s/%s' %(self.full_path, 'toc.ncx'), 
+        self.files.set('%s/%s' %(self.files.dir, 'toc.ncx'), 
                       self.toc.to_string(xml_declaration=True))
-
 
         # create archive
         with zipfile.ZipFile(filename, 'w') as zip:
             # mimetype has to be the first file written
-            zip.writestr('mimetype', self.contents['mimetype'])
-            for epub_file_path, contents in self.contents.iteritems():
+            zip.writestr('mimetype', self.files.get('mimetype', is_abs_path=True))
+            for epub_file_path, contents in self.files.iteritems():
                 if epub_file_path != 'mimetype':
                     zip.writestr(epub_file_path, contents)
 
 
-class Contents(object):
-    def __init__(self, path_to_content = 'content'):
-        self.dictionary = {}
-        self.observers = []
-        self.id_counter = 0
-        
-    def add_observer(self, observer):
-        self.observers.append(observer)
-        
-    def notify_observers(self, unique_id, relative_file_path):
-        for o in self.observers:
-            o.update(unique_id, relative_file_path)
+class Files(object):
+    def __init__(self):
+        self.dir = 'OEBPS'
+        self.dictionary = {}      
+            
+    def set(self, path_to_file, string_buffer, is_abs_path = False):  
+        if is_abs_path:
+            self.dictionary[path_to_file] = string_buffer        
+        else:
+            self.dictionary['%s/%s' %(self.dir, path_to_file)] = string_buffer
 
-    def add_file(self, relative_file_path, string_buffer):
-        # generate key for content dict based on the path to the file
-        contents_key = '%s/%s' %(self.path_to_content, relative_file_path)
-        # add the file to the epub contents dict
-        self.set_file(contents_key, string_buffer)        
-        self.notify_observers(self.id_counter, relative_file_path)
-        self.id_counter = self.id_counter + 1
-
-    def get_file(self, file_path):   
-        """Returns the file as a string buffer if its found in the contents."""
-        try:
-            print "getting :" , file_path
-            return self.contents[file_path]
-        except:
-            raise Exception("[%s] does not exist in\
-                             the contents of this EPUB." 
-                             %file_path)
+    def get(self, path_to_file, is_abs_path = False):   
+        
+        if is_abs_path:
+            return self.dictionary[path_to_file]
+        else:
+            abs_path = self.dir + '/' + path_to_file
+            return self.dictionary[abs_path]
+        raise Exception('[%s] is not in the epub files dict' %path_to_file)
+    
+    def iteritems(self):
+        return self.dictionary.iteritems()
                
     @property
     def file_list(self):
@@ -437,8 +431,6 @@ class Package(CompositeElement):
         self.manifest = Manifest()
         self.guide = Guide()
         self.spine = Spine()
-        epub_contents.add_observer(self.manifest)
-        epub_contents.add_observer(self.spine)
         self.add_sub_element(self.metadata)
         self.add_sub_element(self.manifest)
         self.add_sub_element(self.spine)
@@ -491,7 +483,6 @@ class MetaData(CompositeElement):
         super(MetaData, self).add_sub_element(sub_element)
 
 
-        
     #TODO: test if this still works
     def get(self, element_name):
         for element in self.list:
@@ -519,31 +510,19 @@ class Manifest(CompositeElement):
     def __repr__(self):
         return "class <Epub.Manifest>"
 
-    def update(self, unique_id, relative_file_path):
-        """This gets called when a file is added to epub.contents"""
-        self.add_item(unique_id, relative_file_path)
-  
-    def add_item(self, unique_id, relative_file_path):
-        try:
-            suffix = relative_file_path.split('.')[1]
-        except IndexError:
-            print '%s is an invalid filename' %relative_file_path
-        if not suffix in Manifest.MEDIA_TYPES:
-            raise Exception('%s is not a supported file type' %suffix)
-                       
-        self.add_sub_element(Element(
-                             name='item',
-                             attributes={'media-type': Manifest.MEDIA_TYPES[suffix],
-                                        'href' : relative_file_path,
-                                        'id': unique_id}))        
-
     def get_item_by_id(self, element_id):
         for item in self.list:
             if item['id'] == element_id:    
                 return item
         raise Exception("Could not find element with id=%s in the manifest" %element_id)
 
-
+    def _add_item(self, itemid, file_path):
+        for media_type in self.MEDIA_TYPES.keys():
+            if file_path.endswith(media_type):
+                self.add_sub_element(Element(name='item',
+                                             attributes={'media-type': media_type,
+                                                         'href' : file_path,
+                                                         'id': str(itemid)}))        
 
 class Spine(CompositeElement):
     """A class representing the spine XHTML element found in the contents.opf
@@ -557,15 +536,13 @@ class Spine(CompositeElement):
     def __repr__(self):
         return "class <Epub.Spine>"
 
-    def update(self, unique_id, relative_file_path):
-        self.add_itemref(unique_id)
- 
-    def add_itemref(self, unique_id):
+
+    def add_itemref(self, idref):
         self.add_sub_element(Element(
                              name='itemref',
                              attributes={'linear': 'yes',
-                                         'idref': unique_id}))  
- 
+                                         'idref': str(idref)}))  
+
 
 class Guide(CompositeElement):
     """A class representing the guide XHTML element found in the contents.opf
@@ -698,19 +675,24 @@ class Toc(CompositeElement):
         header_name_set = set()
         # parse the text parts for header tags
         counter = 0
-        for part in self.epub.parts:
+        spine_elements = [e for e in self.epub.spine.list]
+        # get correct document part order from the spine, then
+        # grab the corresponding items from the manifest
+        parts = [self.epub.manifest.get_item_by_id(se['idref']) for se in spine_elements]
+        
+        for part in parts:
             path_to_file = part.attributes['href']
-            soup = BeautifulSoup(self.epub.get_file(self.epub.full_path + "/" + path_to_file))
+            soup = BeautifulSoup(self.epub.files.get(path_to_file))
             headers = soup.find_all(['h1', 'h2', 'h3', 'h4', 'h5'])
             for header_tag in headers:
                 header_id = 'tocheader_' + str(counter)
                 header_name_set.add(header_tag.name)
                 header_tag['id'] = header_id
-                self.epub.set_file(self.epub.full_path + "/" + path_to_file,
-                                   str(soup))
+                self.epub.files.set(path_to_file, str(soup))
                 all_headers.append((header_id, header_tag, path_to_file))
                 counter = counter + 1
         header_name_list = sorted(list(header_name_set))
+        # restrict the depth of our table of contents
         header_name_list = header_name_list[:self.depth]
         toc_header_tuples = [htuple for htuple in all_headers if htuple[1].name in header_name_list]
 
@@ -734,9 +716,7 @@ class Toc(CompositeElement):
     def __repr__(self):
         return "class <Epub.Toc>"
 
-
-
-
+    
 
 
 

@@ -17,9 +17,7 @@ e = Epub.from_file("Manly-DeathValley-images.epub")
     
 #print e.metadata.etree()
 
-
-
-#.make('our_first.epub')
+e.make('our_first.epub')
 
 
 #zip = zipfile.ZipFile("Manly-DeathValley-images.epub")

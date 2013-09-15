@@ -1,7 +1,7 @@
 #!/usr/bin/python
 
 
-
+from bs4 import BeautifulSoup
 import  os, sys
 base_dir = os.path.dirname(os.getcwd())
 sys.path.append(base_dir)
@@ -9,18 +9,26 @@ sys.path.append(base_dir)
 import zipfile
 
 from epubzilla.epubzilla import Epub
-from epubzilla.epubzilla import Element
 
 #epub = Epub()
 
-e = Epub.from_file("Manly-DeathValley-images.epub")
+epub = Epub.from_file("Joyce-Ulysses.epub")
     
 #print e.metadata.etree()
 
-e.make('our_first.epub')
+#e.make('our_first.epub')
 
+print epub
 
 #zip = zipfile.ZipFile("Manly-DeathValley-images.epub")
+
+
+for order, part in enumerate(epub.manifest.parts):
+  # grab the body text.        
+  soup = BeautifulSoup(epub.files.get(part['href']), 'html.parser')
+  # find all the old href values for images in the original text
+  print soup
+
 
 #for filename in zip.namelist():
 #    print filename

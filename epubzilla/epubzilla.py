@@ -123,9 +123,11 @@ class Epub(object):
             # loads every file into our contents dict
             # key'd on the filename
             for filename in archive.namelist():
-                self.files.set(filename, archive.read(filename), is_abs_path=True)
+                self.files.set(filename, archive.read(filename))
+                print filename
         except IOError:
             print 'Could not open zipfile "%s" \n' %self.filename
+            exit(1)
 
         # parse container.xml for full path to content.opf file
         
@@ -161,7 +163,7 @@ class Epub(object):
                          'optional': True}]
    
 
-        tree = etree.fromstring(self.files.get(path_to_opf, is_abs_path=True))
+        tree = etree.fromstring(self.files.get(path_to_opf))
         
         for element_type in element_map:
             try:
@@ -190,14 +192,14 @@ class Epub(object):
                     element.add_sub_element(sub_element)                  
         return self    
 
+    # TODO: rewrite to create the file structure properly
     def make(self, filename):
         # write mimetype file
-        self.files.set('mimetype', self.mimetype, is_abs_path=True)       
+        self.files.set('mimetype', self.mimetype)       
         
         # write container.xml
         self.files.set(PATH_TO_CONTAINER_XML, 
-                       self.container.to_string(xml_declaration=True),
-                       is_abs_path=True)
+                       self.container.to_string(xml_declaration=True))
         # write content.opf
         self.files.set('%s/%s' %(self.files.dir, 'content.opf'), 
                       self.package.to_string(xml_declaration=True))
@@ -210,7 +212,7 @@ class Epub(object):
         # create archive
         with zipfile.ZipFile(filename, 'w') as zip:
             # mimetype has to be the first file written
-            zip.writestr('mimetype', self.files.get('mimetype', is_abs_path=True))
+            zip.writestr('mimetype', self.files.get('mimetype'))
             for epub_file_path, contents in self.files.iteritems():
                 if epub_file_path != 'mimetype':
                     zip.writestr(epub_file_path, contents)
@@ -221,21 +223,18 @@ class Files(object):
         self.dir = 'OEBPS'
         self.dictionary = {}      
             
-    def set(self, path_to_file, string_buffer, is_abs_path = False):  
-        if is_abs_path:
-            self.dictionary[path_to_file] = string_buffer        
-        else:
-            self.dictionary['%s/%s' %(self.dir, path_to_file)] = string_buffer
+    #TODO: have to fix this for outputting, not every file should go in OEBPS
 
-    def get(self, path_to_file, is_abs_path = False):   
-        
-        if is_abs_path:
-            return self.dictionary[path_to_file]
-        else:
-            abs_path = self.dir + '/' + path_to_file
-            return self.dictionary[abs_path]
-        raise Exception('[%s] is not in the epub files dict' %path_to_file)
+    def set(self, path_to_file, string_buffer):  
+        self.dictionary[path_to_file] = string_buffer        
+
+    def get(self, path_to_file):   
+        return self.dictionary[path_to_file]
     
+    def get_from_manifest_item(self, manifest_item):
+        file_path = "%s/%s" %(self.dir, manifest_item['href'])
+        return self.get(file_path)
+
     def iteritems(self):
         return self.dictionary.iteritems()
                
@@ -581,6 +580,7 @@ class Container(CompositeElement):
         # Each time the full_path is changed, rebuild the container
         self._path_to_content = path_to_content
         self.files.dir = path_to_content
+        print "path to content = %s" %self.files.dir
         self._build_xml()
     
     

@@ -124,7 +124,7 @@ class Epub(object):
             # key'd on the filename
             for filename in archive.namelist():
                 self.files.set(filename, archive.read(filename))
-                print filename
+                #print filename
         except IOError:
             print 'Could not open zipfile "%s" \n' %self.filename
             exit(1)
@@ -251,6 +251,18 @@ class Element(object):
         self.text = text 
         self._namespace = namespace
         self._localname
+
+    def get_truncated_attributes(self):
+        truncated_attributes = {}
+        for k,v in self.attributes.iteritems():
+            if '}' in k:
+                ns, ln = k.split('}')
+                truncated_attributes[ln] = v
+            else:
+                truncated_attributes[k] = v
+        return truncated_attributes
+
+
 
     @property
     def name(self):
@@ -580,7 +592,7 @@ class Container(CompositeElement):
         # Each time the full_path is changed, rebuild the container
         self._path_to_content = path_to_content
         self.files.dir = path_to_content
-        print "path to content = %s" %self.files.dir
+        #print "path to content = %s" %self.files.dir
         self._build_xml()
     
     

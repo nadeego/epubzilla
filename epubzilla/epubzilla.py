@@ -17,7 +17,7 @@ import zipfile
 import uuid
 # used to parse html to add anchor tags and generate the table of contents
 from bs4 import BeautifulSoup
-
+import StringIO
 
 
 PATH_TO_CONTAINER_XML = "META-INF/container.xml"
@@ -97,7 +97,6 @@ class Epub(object):
         """Creates an instance of Epub from an epub file
            Accepts epub_file as the fullpath to file or a file object 
         """
-        
         self = Epub()
 
         #TODO: zipfile.ZipFile accepts a filename or a fileobject.
@@ -180,7 +179,8 @@ class Epub(object):
             element.name = etree.QName(element_tree).localname
             element.namespace = etree.QName(element_tree).namespace
             element.text = element_tree.text
-           
+            
+
             if 'sub_element_xpath' in element_type:
                 sub_element_tree = element_tree.xpath(element_type['sub_element_xpath'], namespaces=PACKAGE_NSMAP)
                 for k in sub_element_tree:
@@ -193,7 +193,7 @@ class Epub(object):
         return self    
 
     # TODO: rewrite to create the file structure properly
-    def make(self, filename):
+    def make(self, filename, write_file=False):
         # write mimetype file
         self.files.set('mimetype', self.mimetype)       
         
@@ -210,12 +210,16 @@ class Epub(object):
                       self.toc.to_string(xml_declaration=True))
 
         # create archive
-        with zipfile.ZipFile(filename, 'w') as zip:
+        string = StringIO.StringIO()
+
+        with zipfile.ZipFile(string, 'w') as zip:
             # mimetype has to be the first file written
             zip.writestr('mimetype', self.files.get('mimetype'))
             for epub_file_path, contents in self.files.iteritems():
                 if epub_file_path != 'mimetype':
                     zip.writestr(epub_file_path, contents)
+
+        return string
 
 
 class Files(object):
@@ -334,6 +338,7 @@ class Element(object):
         return 0 in [x.find('text/css') for x in self.attributes.values()]
     
     def to_string(self, xml_declaration=False, encoding="utf-8"):
+        print self.localname
         etree, root = self._xml_tree()
         return etree.tostring(root, 
                               xml_declaration=xml_declaration,
@@ -468,6 +473,13 @@ class MetaData(CompositeElement):
     def __repr__(self):
         return "class <Epub.MetaData>"
 
+    @property
+    def identifier(self):
+        identifier = self.get('identifier')
+        if not identifier:
+            return "bogus"
+
+
     def add_sub_element(self, sub_element):
         """ Create an appropriate subelement and append it to this
         CompositeElement's list. Returns the element just created. """
@@ -545,7 +557,8 @@ class Spine(CompositeElement):
     def __init__(self):
         super(Spine, self).__init__()
         self.name = "spine"
-        
+        self.attributes = { 'toc':'ncx'}
+
     def __repr__(self):
         return "class <Epub.Spine>"
 
@@ -663,7 +676,6 @@ class Toc(CompositeElement):
                                 "name": "dtb:maxPageNumber",
                                 "content": "0"
                                 }))
-        
         self.head.add_sub_element(
                     Element(name="meta",
                             attributes={
@@ -675,7 +687,7 @@ class Toc(CompositeElement):
                                  # taking the first element.
                                  # TODO: need to add a method to create the
                                  # metadata identifier 
-                                 "content": self.epub.metadata.identifier[0].text
+                                 "content": "urn:c00299ac-4b89-11e4-9e35-164230d1df67"
                                   }))
 
 
@@ -697,21 +709,20 @@ class Toc(CompositeElement):
         parts = [self.epub.manifest.get_item_by_id(se['idref']) for se in spine_elements]
         
         for part in parts:
-            path_to_file = part.attributes['href']
-            soup = BeautifulSoup(self.epub.files.get(path_to_file))
+            path_to_file =  part.attributes['href']
+            soup = BeautifulSoup(self.epub.files.get('OEBPS/' + path_to_file))
             headers = soup.find_all(['h1', 'h2', 'h3', 'h4', 'h5'])
             for header_tag in headers:
                 header_id = 'tocheader_' + str(counter)
                 header_name_set.add(header_tag.name)
                 header_tag['id'] = header_id
-                self.epub.files.set(path_to_file, str(soup))
+                self.epub.files.set('OEBPS/' + path_to_file, str(soup))
                 all_headers.append((header_id, header_tag, path_to_file))
                 counter = counter + 1
         header_name_list = sorted(list(header_name_set))
         # restrict the depth of our table of contents
         header_name_list = header_name_list[:self.depth]
         toc_header_tuples = [htuple for htuple in all_headers if htuple[1].name in header_name_list]
-
 
         for header_id, header_tag, path_to_file in toc_header_tuples:
             self._add_navpoint(header_id, header_tag.text, path_to_file)

@@ -18,6 +18,36 @@ import uuid
 # used to parse html to add anchor tags and generate the table of contents
 from bs4 import BeautifulSoup
 import StringIO
+import logging
+
+# Configure logging
+logger = logging.getLogger(__name__)
+
+
+# Custom Exception Classes
+class EpubException(Exception):
+    """Base exception for all EPUB-related errors"""
+    pass
+
+
+class InvalidEpubError(EpubException):
+    """Raised when an EPUB file is invalid or malformed"""
+    pass
+
+
+class MissingFileError(EpubException):
+    """Raised when a required file is missing from the EPUB"""
+    pass
+
+
+class InvalidElementError(EpubException):
+    """Raised when an EPUB element is invalid or missing required attributes"""
+    pass
+
+
+class ParsingError(EpubException):
+    """Raised when XML or HTML parsing fails"""
+    pass
 
 
 PATH_TO_CONTAINER_XML = "META-INF/container.xml"
@@ -66,7 +96,7 @@ class Epub(object):
      
     @title.setter
     def title(self, string):
-        print "adding title: %s" %string
+        logger.info("Adding title: %s", string)
            
     @property
     def author(self):
@@ -95,41 +125,85 @@ class Epub(object):
     @staticmethod
     def from_file(epub_file):
         """Creates an instance of Epub from an epub file
-           Accepts epub_file as the fullpath to file or a file object 
+           Accepts epub_file as the fullpath to file or a file object
+
+           Raises:
+               InvalidEpubError: If the EPUB file is invalid or malformed
+               MissingFileError: If required files are missing
+               IOError: If the file cannot be read
         """
         self = Epub()
 
         #TODO: zipfile.ZipFile accepts a filename or a fileobject.
-        # That seems ambiguous. We should probably create a 
+        # That seems ambiguous. We should probably create a
         # separate method to create an EPUB from a file object to be more
         # clear.
-         
+
         if (isinstance(epub_file, file)):
             self.filename = file.name
-            
+
         if (isinstance(epub_file, str)):
             self.filename = epub_file
 
+        archive = None
         try:
-            archive = zipfile.ZipFile(epub_file)
+            # Open the EPUB (ZIP) file
+            try:
+                archive = zipfile.ZipFile(epub_file)
+            except zipfile.BadZipfile as e:
+                logger.error('Invalid ZIP/EPUB file "%s": %s', self.filename, str(e))
+                raise InvalidEpubError('File "%s" is not a valid ZIP/EPUB file: %s' % (self.filename, str(e)))
+            except IOError as e:
+                logger.error('Could not open file "%s": %s', self.filename, str(e))
+                raise IOError('Could not open file "%s": %s' % (self.filename, str(e)))
 
-            container_xml = archive.read(PATH_TO_CONTAINER_XML)
-            container_xml_tree = etree.fromstring(container_xml)
-            path_to_opf = container_xml_tree.xpath('n:rootfiles/n:rootfile/@full-path',
-                                             namespaces=CONTAINER_NSMAP)[0]
+            # Read and parse container.xml
+            try:
+                container_xml = archive.read(PATH_TO_CONTAINER_XML)
+            except KeyError:
+                logger.error('Missing required file "%s" in EPUB "%s"', PATH_TO_CONTAINER_XML, self.filename)
+                raise MissingFileError('EPUB "%s" is missing required file "%s"' % (self.filename, PATH_TO_CONTAINER_XML))
+
+            # Parse container.xml
+            try:
+                container_xml_tree = etree.fromstring(container_xml)
+            except etree.XMLSyntaxError as e:
+                logger.error('Invalid XML in "%s": %s', PATH_TO_CONTAINER_XML, str(e))
+                raise ParsingError('Invalid XML in "%s": %s' % (PATH_TO_CONTAINER_XML, str(e)))
+
+            # Extract path to OPF file
+            try:
+                path_to_opf_list = container_xml_tree.xpath('n:rootfiles/n:rootfile/@full-path',
+                                                 namespaces=CONTAINER_NSMAP)
+                if not path_to_opf_list:
+                    raise InvalidEpubError('No rootfile found in "%s"' % PATH_TO_CONTAINER_XML)
+                path_to_opf = path_to_opf_list[0]
+            except Exception as e:
+                logger.error('Error finding OPF path in container.xml: %s', str(e))
+                raise InvalidEpubError('Could not find OPF file path in container.xml: %s' % str(e))
+
             # this MUST be set before we begin importing content
             self.container.path_to_content = os.path.dirname(path_to_opf)
+
             # loads every file into our contents dict
             # key'd on the filename
-            for filename in archive.namelist():
-                self.files.set(filename, archive.read(filename))
-                #print filename
-        except IOError:
-            print 'Could not open zipfile "%s" \n' %self.filename
-            exit(1)
+            try:
+                for filename in archive.namelist():
+                    self.files.set(filename, archive.read(filename))
+            except Exception as e:
+                logger.error('Error reading files from EPUB archive: %s', str(e))
+                raise InvalidEpubError('Error reading files from EPUB archive: %s' % str(e))
+
+        finally:
+            # Ensure the archive is properly closed
+            if archive:
+                try:
+                    archive.close()
+                except:
+                    pass
 
         # parse container.xml for full path to content.opf file
-        
+
 
         # Set the base directory to the content files in
         # the archive. We need this to read the individual files
@@ -137,10 +211,10 @@ class Epub(object):
         # Each major XML element in the content.opf file is mapped to its own class.
         # This dict maps those classes to the XPaths that point to the corresponding XML
         # element.
-        # 
+        #
         # for example: the XPath "opf:package" points to the '<package>' XML element
         #              which is mapped to the Package class
-        element_map = [ {'name': 'package', 
+        element_map = [ {'name': 'package',
                          'class': Package,
                          'element_xpath': '/opf:package'},
                         {'name': 'metadata',
@@ -155,87 +229,176 @@ class Epub(object):
                          'class': Spine,
                          'element_xpath': '/opf:package/opf:spine',
                          'sub_element_xpath': 'opf:itemref'},
-                        {'name': 'guide',   
+                        {'name': 'guide',
                          'class': Guide,
                          'element_xpath': '/opf:package/opf:guide',
                          'sub_element_xpath': 'opf:reference',
                          'optional': True}]
-   
 
-        tree = etree.fromstring(self.files.get(path_to_opf))
-        
+
+        # Parse the OPF file
+        try:
+            opf_content = self.files.get(path_to_opf)
+        except KeyError:
+            logger.error('OPF file "%s" not found in EPUB archive', path_to_opf)
+            raise MissingFileError('OPF file "%s" not found in EPUB archive' % path_to_opf)
+
+        try:
+            tree = etree.fromstring(opf_content)
+        except etree.XMLSyntaxError as e:
+            logger.error('Invalid XML in OPF file "%s": %s', path_to_opf, str(e))
+            raise ParsingError('Invalid XML in OPF file "%s": %s' % (path_to_opf, str(e)))
+
         for element_type in element_map:
             try:
-                element_tree = tree.xpath(element_type['element_xpath'], namespaces=PACKAGE_NSMAP)[0]
-            except IndexError as e:
-            # If the element is marked as optional, just keep going if we don't find it.
-                if element_type['optional']:
+                element_tree_list = tree.xpath(element_type['element_xpath'], namespaces=PACKAGE_NSMAP)
+                if not element_tree_list:
+                    # If the element is marked as optional, just keep going if we don't find it.
+                    if element_type.get('optional', False):
+                        logger.debug('Optional element "%s" not found', element_type['name'])
+                        continue
+                    else:
+                        logger.error('Required element "%s" not found in OPF file', element_type['name'])
+                        raise InvalidElementError('Required element "%s" not found in OPF file' % element_type['name'])
+
+                element_tree = element_tree_list[0]
+
+            except Exception as e:
+                # If the element is marked as optional, just keep going if we encounter an error
+                if element_type.get('optional', False):
+                    logger.debug('Error processing optional element "%s": %s', element_type['name'], str(e))
                     continue
                 else:
-                    print "%s not found in element_map" %element_type
-            
-            element = getattr(self, element_type['name'])  
+                    logger.error('Error processing element "%s": %s', element_type['name'], str(e))
+                    raise InvalidElementError('Error processing element "%s": %s' % (element_type['name'], str(e)))
+
+            element = getattr(self, element_type['name'])
             element.attributes = element_tree.attrib
             element.name = etree.QName(element_tree).localname
             element.namespace = etree.QName(element_tree).namespace
             element.text = element_tree.text
-            
+
 
             if 'sub_element_xpath' in element_type:
-                sub_element_tree = element_tree.xpath(element_type['sub_element_xpath'], namespaces=PACKAGE_NSMAP)
-                for k in sub_element_tree:
-                    sub_element = Element()
-                    sub_element.attributes = k.attrib
-                    sub_element.text = k.text
-                    sub_element.name = etree.QName(k.tag).localname
-                    sub_element.namespace = etree.QName(k.tag).namespace                              
-                    element.add_sub_element(sub_element)                  
+                try:
+                    sub_element_tree = element_tree.xpath(element_type['sub_element_xpath'], namespaces=PACKAGE_NSMAP)
+                    for k in sub_element_tree:
+                        sub_element = Element()
+                        sub_element.attributes = k.attrib
+                        sub_element.text = k.text
+                        sub_element.name = etree.QName(k.tag).localname
+                        sub_element.namespace = etree.QName(k.tag).namespace
+                        element.add_sub_element(sub_element)
+                except Exception as e:
+                    logger.error('Error processing sub-elements for "%s": %s', element_type['name'], str(e))
+                    raise ParsingError('Error processing sub-elements for "%s": %s' % (element_type['name'], str(e)))
+
         return self    
 
     # TODO: rewrite to create the file structure properly
     def make(self, filename, write_file=False):
-        # write mimetype file
-        self.files.set('mimetype', self.mimetype)       
-        
-        # write container.xml
-        self.files.set(PATH_TO_CONTAINER_XML, 
-                       self.container.to_string(xml_declaration=True))
-        # write content.opf
-        self.files.set('%s/%s' %(self.files.dir, 'content.opf'), 
-                      self.package.to_string(xml_declaration=True))
+        """Creates an EPUB file and returns it as a StringIO object.
 
-        # recreate the table of contents
-        self.toc.build()
-        self.files.set('%s/%s' %(self.files.dir, 'toc.ncx'), 
-                      self.toc.to_string(xml_declaration=True))
+        Args:
+            filename: The name of the EPUB file (currently not used)
+            write_file: Whether to write to disk (currently not used)
 
-        # create archive
-        string = StringIO.StringIO()
+        Returns:
+            StringIO object containing the EPUB file
 
-        with zipfile.ZipFile(string, 'w') as zip:
-            # mimetype has to be the first file written
-            zip.writestr('mimetype', self.files.get('mimetype'))
-            for epub_file_path, contents in self.files.iteritems():
-                if epub_file_path != 'mimetype':
-                    zip.writestr(epub_file_path, contents)
+        Raises:
+            InvalidEpubError: If EPUB creation fails
+        """
+        try:
+            # write mimetype file
+            self.files.set('mimetype', self.mimetype)
 
-        return string
+            # write container.xml
+            try:
+                container_xml = self.container.to_string(xml_declaration=True)
+                self.files.set(PATH_TO_CONTAINER_XML, container_xml)
+            except Exception as e:
+                logger.error('Error generating container.xml: %s', str(e))
+                raise InvalidEpubError('Error generating container.xml: %s' % str(e))
+
+            # write content.opf
+            try:
+                package_xml = self.package.to_string(xml_declaration=True)
+                self.files.set('%s/%s' %(self.files.dir, 'content.opf'), package_xml)
+            except Exception as e:
+                logger.error('Error generating content.opf: %s', str(e))
+                raise InvalidEpubError('Error generating content.opf: %s' % str(e))
+
+            # recreate the table of contents
+            try:
+                self.toc.build()
+                toc_xml = self.toc.to_string(xml_declaration=True)
+                self.files.set('%s/%s' %(self.files.dir, 'toc.ncx'), toc_xml)
+            except Exception as e:
+                logger.error('Error generating table of contents: %s', str(e))
+                raise InvalidEpubError('Error generating table of contents: %s' % str(e))
+
+            # create archive
+            string = StringIO.StringIO()
+
+            try:
+                with zipfile.ZipFile(string, 'w') as zip:
+                    # mimetype has to be the first file written
+                    try:
+                        mimetype_content = self.files.get('mimetype')
+                        zip.writestr('mimetype', mimetype_content)
+                    except Exception as e:
+                        logger.error('Error writing mimetype file: %s', str(e))
+                        raise InvalidEpubError('Error writing mimetype file: %s' % str(e))
+
+                    for epub_file_path, contents in self.files.iteritems():
+                        if epub_file_path != 'mimetype':
+                            try:
+                                zip.writestr(epub_file_path, contents)
+                            except Exception as e:
+                                logger.error('Error writing file "%s" to archive: %s', epub_file_path, str(e))
+                                raise InvalidEpubError('Error writing file "%s" to archive: %s' % (epub_file_path, str(e)))
+            except InvalidEpubError:
+                raise
+            except Exception as e:
+                logger.error('Error creating EPUB archive: %s', str(e))
+                raise InvalidEpubError('Error creating EPUB archive: %s' % str(e))
+
+            return string
+
+        except InvalidEpubError:
+            raise
+        except Exception as e:
+            logger.error('Unexpected error creating EPUB: %s', str(e))
+            raise InvalidEpubError('Unexpected error creating EPUB: %s' % str(e))
 
 
 class Files(object):
     def __init__(self):
         self.dir = 'OEBPS'
-        self.dictionary = {}      
-            
+        self.dictionary = {}
+
     #TODO: have to fix this for outputting, not every file should go in OEBPS
 
-    def set(self, path_to_file, string_buffer):  
-        self.dictionary[path_to_file] = string_buffer        
+    def set(self, path_to_file, string_buffer):
+        if not path_to_file:
+            logger.error('Cannot set file with empty path')
+            raise ValueError('File path cannot be empty')
+        self.dictionary[path_to_file] = string_buffer
 
-    def get(self, path_to_file):   
+    def get(self, path_to_file):
+        if not path_to_file:
+            logger.error('Cannot get file with empty path')
+            raise ValueError('File path cannot be empty')
+        if path_to_file not in self.dictionary:
+            logger.error('File not found: "%s"', path_to_file)
+            raise MissingFileError('File not found in EPUB: "%s"' % path_to_file)
         return self.dictionary[path_to_file]
-    
+
     def get_from_manifest_item(self, manifest_item):
+        if not manifest_item or 'href' not in manifest_item.attributes:
+            logger.error('Invalid manifest item or missing href attribute')
+            raise InvalidElementError('Manifest item must have an href attribute')
         file_path = "%s/%s" %(self.dir, manifest_item['href'])
         return self.get(file_path)
 
@@ -248,22 +411,28 @@ class Files(object):
     
 
 class Element(object):
-    def __init__(self, parent=None, name="", namespace="", text="", attributes={}):
+    def __init__(self, parent=None, name="", namespace="", text="", attributes=None):
         self.parent = parent
         self.name = name
-        self.attributes = attributes
-        self.text = text 
+        self.attributes = attributes if attributes is not None else {}
+        self.text = text
         self._namespace = namespace
-        self._localname
+        self._localname = None
 
     def get_truncated_attributes(self):
         truncated_attributes = {}
-        for k,v in self.attributes.iteritems():
-            if '}' in k:
-                ns, ln = k.split('}')
-                truncated_attributes[ln] = v
-            else:
-                truncated_attributes[k] = v
+        if not self.attributes:
+            return truncated_attributes
+        try:
+            for k,v in self.attributes.iteritems():
+                if '}' in k:
+                    ns, ln = k.split('}')
+                    truncated_attributes[ln] = v
+                else:
+                    truncated_attributes[k] = v
+        except (AttributeError, TypeError) as e:
+            logger.error('Error processing attributes: %s', str(e))
+            raise InvalidElementError('Invalid attributes for element: %s' % str(e))
         return truncated_attributes
 
 
@@ -301,9 +470,15 @@ class Element(object):
         self._namespace = namespace
 
     def __getitem__(self, attribute_name):
-        for key, value in self.attributes.iteritems():
-            if attribute_name == key:
-                return value
+        if not self.attributes:
+            raise KeyError(attribute_name)
+        try:
+            for key, value in self.attributes.iteritems():
+                if attribute_name == key:
+                    return value
+        except (AttributeError, TypeError) as e:
+            logger.error('Error accessing attribute "%s": %s', attribute_name, str(e))
+            raise InvalidElementError('Error accessing attribute "%s": %s' % (attribute_name, str(e)))
         raise KeyError(attribute_name)    
     
     def __repr__(self):
@@ -326,21 +501,41 @@ class Element(object):
             return (etree, root)
 
     def is_image(self):
-        return 0 in [x.find('image') for x in self.attributes.values()]
-    
+        if not self.attributes:
+            return False
+        try:
+            return 0 in [x.find('image') if isinstance(x, str) else -1 for x in self.attributes.values()]
+        except (AttributeError, TypeError):
+            return False
+
     def is_part(self):
-        return 0 in [x.find('application/xhtml+xml') for x in self.attributes.values()]
-    
+        if not self.attributes:
+            return False
+        try:
+            return 0 in [x.find('application/xhtml+xml') if isinstance(x, str) else -1 for x in self.attributes.values()]
+        except (AttributeError, TypeError):
+            return False
+
     def is_toc(self):
-        return 0 in [x.find('application/x-dtbncx+xml') for x in self.attributes.values()]
+        if not self.attributes:
+            return False
+        try:
+            return 0 in [x.find('application/x-dtbncx+xml') if isinstance(x, str) else -1 for x in self.attributes.values()]
+        except (AttributeError, TypeError):
+            return False
 
     def is_css(self):
-        return 0 in [x.find('text/css') for x in self.attributes.values()]
+        if not self.attributes:
+            return False
+        try:
+            return 0 in [x.find('text/css') if isinstance(x, str) else -1 for x in self.attributes.values()]
+        except (AttributeError, TypeError):
+            return False
     
     def to_string(self, xml_declaration=False, encoding="utf-8"):
-        print self.localname
+        logger.debug("Converting element to string: %s", self.localname)
         etree, root = self._xml_tree()
-        return etree.tostring(root, 
+        return etree.tostring(root,
                               xml_declaration=xml_declaration,
                               encoding=encoding,
                               pretty_print=True)
@@ -536,10 +731,18 @@ class Manifest(CompositeElement):
 
 
     def get_item_by_id(self, element_id):
+        if not element_id:
+            logger.error('Cannot search for element with empty ID')
+            raise InvalidElementError('Element ID cannot be empty')
         for item in self.list:
-            if item['id'] == element_id:    
-                return item
-        raise Exception("Could not find element with id=%s in the manifest" %element_id)
+            try:
+                if item['id'] == element_id:
+                    return item
+            except (KeyError, TypeError):
+                # Item doesn't have an 'id' attribute, skip it
+                continue
+        logger.error('Could not find element with id=%s in the manifest', element_id)
+        raise InvalidElementError("Could not find element with id=%s in the manifest" % element_id)
 
     def _add_item(self, itemid, file_path):
         for media_type in self.MEDIA_TYPES.keys():
@@ -703,29 +906,80 @@ class Toc(CompositeElement):
         header_name_set = set()
         # parse the text parts for header tags
         counter = 0
-        spine_elements = [e for e in self.epub.spine.list]
+
+        try:
+            spine_elements = [e for e in self.epub.spine.list]
+        except (AttributeError, TypeError) as e:
+            logger.error('Error accessing spine elements: %s', str(e))
+            raise InvalidElementError('Invalid spine structure: %s' % str(e))
+
         # get correct document part order from the spine, then
         # grab the corresponding items from the manifest
-        parts = [self.epub.manifest.get_item_by_id(se['idref']) for se in spine_elements]
-        
+        parts = []
+        for se in spine_elements:
+            try:
+                if 'idref' not in se.attributes:
+                    logger.warning('Spine element missing idref attribute, skipping')
+                    continue
+                part = self.epub.manifest.get_item_by_id(se['idref'])
+                parts.append(part)
+            except (KeyError, InvalidElementError) as e:
+                logger.warning('Could not find manifest item for spine element: %s', str(e))
+                continue
+
         for part in parts:
-            path_to_file =  part.attributes['href']
-            soup = BeautifulSoup(self.epub.files.get('OEBPS/' + path_to_file))
-            headers = soup.find_all(['h1', 'h2', 'h3', 'h4', 'h5'])
-            for header_tag in headers:
-                header_id = 'tocheader_' + str(counter)
-                header_name_set.add(header_tag.name)
-                header_tag['id'] = header_id
-                self.epub.files.set('OEBPS/' + path_to_file, str(soup))
-                all_headers.append((header_id, header_tag, path_to_file))
-                counter = counter + 1
+            try:
+                if 'href' not in part.attributes:
+                    logger.warning('Manifest item missing href attribute, skipping')
+                    continue
+
+                path_to_file = part.attributes['href']
+                file_path = 'OEBPS/' + path_to_file
+
+                # Get the file content
+                try:
+                    file_content = self.epub.files.get(file_path)
+                except MissingFileError as e:
+                    logger.warning('File not found: %s, skipping', file_path)
+                    continue
+
+                # Parse HTML with BeautifulSoup
+                try:
+                    soup = BeautifulSoup(file_content, 'html.parser')
+                except Exception as e:
+                    logger.error('Error parsing HTML file "%s": %s', file_path, str(e))
+                    continue
+
+                # Find all headers
+                headers = soup.find_all(['h1', 'h2', 'h3', 'h4', 'h5'])
+                for header_tag in headers:
+                    try:
+                        header_id = 'tocheader_' + str(counter)
+                        header_name_set.add(header_tag.name)
+                        header_tag['id'] = header_id
+                        self.epub.files.set(file_path, str(soup))
+                        all_headers.append((header_id, header_tag, path_to_file))
+                        counter = counter + 1
+                    except Exception as e:
+                        logger.warning('Error processing header tag: %s', str(e))
+                        continue
+
+            except Exception as e:
+                logger.error('Error processing part "%s": %s', str(part), str(e))
+                continue
+
         header_name_list = sorted(list(header_name_set))
         # restrict the depth of our table of contents
         header_name_list = header_name_list[:self.depth]
         toc_header_tuples = [htuple for htuple in all_headers if htuple[1].name in header_name_list]
 
         for header_id, header_tag, path_to_file in toc_header_tuples:
-            self._add_navpoint(header_id, header_tag.text, path_to_file)
+            try:
+                header_text = header_tag.text if header_tag.text else ''
+                self._add_navpoint(header_id, header_text, path_to_file)
+            except Exception as e:
+                logger.warning('Error adding navpoint for header "%s": %s', header_id, str(e))
+                continue
 
     def _add_navpoint(self, header_id, header_tag_text, path_to_file):
         navpoint = CompositeElement(name='navPoint',
